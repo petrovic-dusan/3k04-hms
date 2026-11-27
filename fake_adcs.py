@@ -30,9 +30,6 @@ def load():
         if not known(unit_id, "status"):
             continue
         status = str(status).upper()
-        if status not in STATUSES:
-            print(f"status: {unit_id} has unknown status {status!r}, using OK")
-            status = "OK"
         statuses[unit_id] = status
 
     stock = {}

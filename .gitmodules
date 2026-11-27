@@ -1,0 +1,3 @@
+[submodule "3k04-adc"]
+	path = 3k04-adc
+	url = https://github.com/petrovic-dusan/3k04-adc.git
