@@ -1,7 +1,7 @@
 import time
 from collections import deque
 
-from hms.config import AUTHORIZED_PERSONNEL, OFFLINE_THRESHOLD, SUSPECT_THRESHOLD
+from config import AUTHORIZED_PERSONNEL, OFFLINE_THRESHOLD, SUSPECT_THRESHOLD
 from hms.database_handler import DatabaseHandler
 from hms.hms_enums import MessageType, Status
 from hms.adc_msgs import AdcMsg, ResponseMessage

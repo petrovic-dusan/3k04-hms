@@ -2,7 +2,7 @@ import json
 from datetime import datetime
 from enum import Enum
 
-from hms.config import LOG_PATH
+from config import LOG_PATH
 
 EVENT_WIDTH = 16
 
