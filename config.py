@@ -8,7 +8,7 @@ ALARM_CHECK_PERIOD = 0.5
 GUI_REFRESH_PERIOD = 1.0
 
 # ADC authorization
-AUTHORIZED_PERSONNEL = ["nurse_001", "doctor_001"]
+AUTHORIZED_PERSONNEL = ["nurse_001", "doctor_001, "pharm_001", "tech_001""]
 
 # adc disconnect timings (s)
 OFFLINE_THRESHOLD = 15.0
