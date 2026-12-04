@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADC control</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --paper: #E8EDF0; --surface: #FFFFFF; --sunken: #F3F6F8;
+    --ink: #17252D; --muted: #56666F; --line: #C9D3D9; --accent: #1D5C77; --accent-soft: #DCEAF1;
+    --ok: #2B7A52; --ok-soft: #DCEEE3;
+    --warn: #9A620A; --warn-soft: #F6E8CC;
+    --bad: #B3261E; --bad-soft: #F6DAD7;
+    --off: #66737B; --off-soft: #E1E6E9;
+    --refill: #275FA8; --refill-soft: #DCE6F6;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink); background: var(--paper); font-size: 15px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; line-height: 1.4; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  h2 { font-size: 1.05rem; margin: 0; font-weight: 650; }
+  h3 { font-size: 0.8rem; margin: 1.1rem 0 0.5rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 650; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.85rem; }
+  .mono { font-family: var(--mono); }
+
+  /* top bar ------------------------------------------------------------ */
+  .top { background: var(--ink); color: #fff; padding: 0.6rem 1.25rem; display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
+  .top .brand { font-weight: 700; letter-spacing: 0.01em; }
+  .tabs { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+  .tab { background: transparent; border: 1px solid #4A5C66; color: #DCE4E8; border-radius: 999px; padding: 0.25rem 0.8rem; cursor: pointer; display: flex; align-items: center; gap: 0.45rem; }
+  .tab[aria-selected="true"] { background: #fff; color: var(--ink); border-color: #fff; }
+  .tab .led { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #5B6B74; }
+  .tab .led.on { background: #FF5A4E; box-shadow: 0 0 6px #FF5A4E; }
+  .tab small { opacity: 0.75; font-size: 0.75rem; }
+  .top .spacer { flex: 1; }
+  .top a { color: #BFD9E6; font-size: 0.875rem; }
+  .conn { font-size: 0.8rem; color: #FFB4AE; }
+
+  /* status strip ------------------------------------------------------- */
+  .status { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.75rem 1.25rem; background: var(--surface); border-bottom: 1px solid var(--line); align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 0.4rem; border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.85rem; background: var(--off-soft); color: var(--ink); border: 1px solid transparent; white-space: nowrap; }
+  .chip b { font-weight: 650; }
+  .chip.ok { background: var(--ok-soft); color: var(--ok); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); }
+  .chip.bad { background: var(--bad-soft); color: var(--bad); }
+  .chip.refill { background: var(--refill-soft); color: var(--refill); }
+  .chip.accent { background: var(--accent-soft); color: var(--accent); }
+  .led-dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: #B8C3C9; display: inline-block; }
+  .led-dot.on { background: #E0332A; box-shadow: 0 0 8px #E0332A; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0.35; } }
+  .status .spacer { flex: 1; }
+  .mode-big { font-size: 1rem; padding: 0.3rem 0.9rem; }
+
+  /* layout ------------------------------------------------------------- */
+  main { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: 1rem; padding: 1rem 1.25rem 1.5rem; align-items: start; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } .feed-card { position: static !important; height: 70vh !important; } }
+  .col { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; min-width: 0; }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
+  .card.sim { background: #FBFAF6; border-style: dashed; border-color: #CFC6B0; }
+  .card.sim .card-head h2::before { content: "SIM"; font-size: 0.65rem; letter-spacing: 0.08em; background: #E9E1CB; color: #6B5A2E; border-radius: 4px; padding: 0.1rem 0.35rem; margin-right: 0.5rem; vertical-align: 2px; }
+
+  /* controls ----------------------------------------------------------- */
+  .btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 0.38rem 0.8rem; cursor: pointer; white-space: nowrap; }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: #164B62; }
+  .btn.danger { color: var(--bad); border-color: #E3B5B1; }
+  .btn.danger.solid { background: var(--bad); color: #fff; border-color: var(--bad); }
+  .btn.ok { color: var(--ok); border-color: #A9D1BA; }
+  .btn.sm { padding: 0.2rem 0.55rem; font-size: 0.85rem; }
+  .btn.simbtn { background: #FFFDF6; border-color: #D9CFB5; }
+  .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+  input[type=text], input[type=password], input[type=number], select { border: 1px solid var(--line); border-radius: 6px; padding: 0.38rem 0.55rem; background: #fff; min-width: 0; }
+  input[type=number] { width: 4.8rem; }
+  input.wide { width: 14rem; }
+  label.field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); }
+
+  .callout { border-radius: 8px; padding: 0.75rem 0.9rem; margin: 0.5rem 0; border: 1px solid; }
+  .callout.bad { background: var(--bad-soft); border-color: #E7B7B2; color: #6E1712; }
+  .callout.warn { background: var(--warn-soft); border-color: #E6CB95; color: #5B3B06; }
+  .callout.info { background: var(--accent-soft); border-color: #B5D0DE; color: #123B4C; }
+  .callout.ok { background: var(--ok-soft); border-color: #A9D1BA; color: #17462E; }
+  .callout b { font-weight: 650; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); }
+  td { padding: 0.45rem 0.5rem; border-bottom: 1px solid #E5EBEE; vertical-align: middle; }
+  tr.active td { background: #F2F8FB; }
+  .tag { display: inline-block; border-radius: 4px; padding: 0.05rem 0.4rem; font-size: 0.75rem; font-weight: 650; letter-spacing: 0.02em; }
+  .tag.low { background: var(--bad-soft); color: var(--bad); }
+  .tag.locked { background: var(--off-soft); color: var(--off); }
+  .tag.unlocked { background: var(--warn-soft); color: var(--warn); }
+  .tag.open { background: var(--ok-soft); color: var(--ok); }
+  .tag.broken { background: #3B2A28; color: #FFD7D2; }
+
+  /* login -------------------------------------------------------------- */
+  .login { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 640px) { .login { grid-template-columns: 1fr; } }
+  .accounts { display: flex; flex-direction: column; gap: 0.4rem; }
+  .account { display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 0.45rem 0.7rem; background: var(--sunken); cursor: pointer; text-align: left; width: 100%; }
+  .account:hover { border-color: var(--accent); }
+  .account .who { font-family: var(--mono); font-size: 0.9rem; }
+
+  /* nurse -------------------------------------------------------------- */
+  .steps { display: flex; gap: 0; margin: 0.25rem 0 1rem; flex-wrap: wrap; }
+  .step { flex: 1 1 0; min-width: 5.5rem; font-size: 0.75rem; color: var(--muted); padding: 0.45rem 0.4rem 0; border-top: 4px solid var(--line); }
+  .step.done { border-top-color: var(--ok); color: var(--ok); }
+  .step.now { border-top-color: var(--accent); color: var(--accent); font-weight: 650; }
+  .drugs { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; }
+  .drug { border: 2px solid var(--line); border-radius: 10px; padding: 0.7rem 0.8rem; background: #fff; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 0.2rem; }
+  .drug:hover:not(:disabled) { border-color: var(--accent); }
+  .drug.selected { border-color: var(--accent); background: var(--accent-soft); }
+  .drug:disabled { cursor: not-allowed; opacity: 0.55; }
+  .drug .name { font-weight: 650; text-transform: capitalize; font-size: 1.02rem; }
+  .drug .qty { font-size: 0.85rem; color: var(--muted); }
+  .bigcount { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  /* simulator drawers --------------------------------------------------- */
+  .simglobal { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+  .simbox { border: 1px solid #E4DCC6; background: #fff; border-radius: 8px; padding: 0.6rem 0.7rem; display: flex; flex-direction: column; gap: 0.45rem; }
+  .simbox .lbl { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: #7A6A44; font-weight: 650; }
+  .drawers { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: 0.75rem; }
+  .drawer { border: 1px solid #E4DCC6; background: #fff; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .drawer .face { padding: 0.65rem 0.75rem; display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; border-bottom: 1px solid #EEE8D8; }
+  .drawer.pos-open .face { background: #EEF7F1; }
+  .drawer.pos-unlocked .face { background: #FBF3E2; }
+  .drawer .title { font-weight: 650; text-transform: capitalize; }
+  .drawer .body { padding: 0.6rem 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+  .parts { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+  .part { border: 1px solid var(--line); border-radius: 999px; padding: 0.12rem 0.55rem; font-size: 0.78rem; cursor: pointer; background: #fff; }
+  .part.broken { background: #3B2A28; color: #FFD7D2; border-color: #3B2A28; }
+  .counts { display: flex; gap: 1rem; align-items: baseline; }
+  .counts div { display: flex; flex-direction: column; }
+  .counts span { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .mismatch { color: var(--bad); }
+
+  /* feed ---------------------------------------------------------------- */
+  .feed-card { position: sticky; top: 1rem; height: calc(100vh - 2rem); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  .feed-card .card-head { padding: 0.8rem 1rem 0; margin-bottom: 0.5rem; }
+  .feed { flex: 1; overflow-y: auto; padding: 0 1rem 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
+  .entry { font-size: 0.88rem; white-space: pre-wrap; word-break: break-word; }
+  .entry.cmd { font-family: var(--mono); color: var(--accent); font-weight: 600; margin-top: 0.45rem; }
+  .entry.cmd::before { content: "› "; }
+  .entry.screen { background: var(--sunken); border-left: 3px solid var(--accent); padding: 0.4rem 0.6rem; border-radius: 0 6px 6px 0; }
+  .entry.alert { background: var(--bad-soft); color: #6E1712; border-left: 3px solid var(--bad); padding: 0.4rem 0.6rem; border-radius: 0 6px 6px 0; font-weight: 600; }
+  .entry.hw, .entry.sim { font-family: var(--mono); font-size: 0.78rem; color: #77684A; }
+  .entry.info { color: var(--muted); font-style: italic; }
+  .entry.error { color: var(--bad); font-family: var(--mono); font-size: 0.8rem; }
+  .entry.log summary { cursor: pointer; color: var(--accent); }
+  .entry.log pre { font-size: 0.75rem; margin: 0.3rem 0 0; overflow-x: auto; }
+  .entry .etag { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.05em; color: var(--accent); margin-right: 0.35rem; }
+  .entry .time { float: right; font-size: 0.7rem; color: #9AA7AE; margin-left: 0.5rem; }
+  .feed.nohw .entry.hw, .feed.nohw .entry.sim.auto { display: none; }
+  .console { border-top: 1px solid var(--line); padding: 0.6rem 1rem 0.8rem; display: flex; gap: 0.5rem; background: var(--sunken); }
+  .console input { flex: 1; font-family: var(--mono); font-size: 0.88rem; }
+  .empty { color: var(--muted); font-style: italic; padding: 0.5rem 0; }
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="brand">ADC control</span>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <span class="conn" id="conn"></span>
+  <span class="spacer"></span>
+  <a id="dash" target="_blank" rel="noopener">HMS dashboard ↗</a>
+</div>
+<div class="status" id="status"></div>
+<main>
+  <div class="col">
+    <section class="card" id="screen"></section>
+    <section class="card sim" id="sim"></section>
+  </div>
+  <section class="card feed-card">
+    <div class="card-head">
+      <h2>Messages</h2>
+      <div class="row small">
+        <label><input type="checkbox" id="showhw" checked> hardware events</label>
+        <button class="btn sm" id="clearfeed">Clear</button>
+      </div>
+    </div>
+    <div class="feed" id="feed" aria-live="polite"></div>
+    <form class="console" id="console">
+      <input type="text" id="cli" placeholder="Type any CLI command: help, sim help, refill list …" autocomplete="off" spellcheck="false">
+      <button class="btn" type="submit">Run</button>
+    </form>
+  </section>
+</main>
+
+<script>
+const CAUSES = {
+  fault: "a hardware or software fault is active",
+  critically_low: "a drug is critically low",
+  offline: "communication with the monitoring system is lost",
+  mode: "the ADC is not in normal mode",
+};
+const ACTIONS = {
+  fault: "Call a repair technician to clear the fault.",
+  critically_low: "Ask a pharmacist to refill the cabinet.",
+  offline: "Wait for communication to be restored, or contact hospital IT.",
+  mode: "Wait until the current session ends.",
+};
+const MODE_CLASS = { NORMAL: "ok", REFILL: "refill", REPAIR: "warn", FAULT: "bad" };
+
+let info = null;
+let current = null;
+const units = {};          // unit -> {state, feed:[], seq, ui:{}}
+const history = []; let histPos = 0;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const U = () => units[current];
+const ui = () => U().ui;
+const val = (k, d = "") => (ui()[k] ?? d);
+
+// RENDERING WITHOUT LOSING FOCUS ------------------------------------------
+const lastHTML = {};
+function setHTML(el, html) {
+  if (lastHTML[el.id] === html) return;
+  lastHTML[el.id] = html;
+  const active = document.activeElement;
+  const key = active && el.contains(active) ? active.dataset.k : null;
+  const sel = key && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null;
+  el.innerHTML = html;
+  if (key) {
+    const again = el.querySelector(`[data-k="${CSS.escape(key)}"]`);
+    if (again) { again.focus(); if (sel) try { again.setSelectionRange(...sel); } catch (_) {} }
+  }
+}
+const input = (k, attrs = "", def = "") => `<input data-k="${esc(k)}" value="${esc(val(k, def))}" ${attrs}>`;
+const btn = (label, cmd, cls = "", extra = "") => `<button class="btn ${cls}" data-cmd="${esc(cmd)}" ${extra}>${label}</button>`;
+const simbtn = (label, cmd, extra = "") => btn(label, cmd, "simbtn sm", extra);
+
+// TALKING TO adc_gui.py ------------------------------------------------------
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  if (!res.ok) throw new Error(`${res.status}`);
+  return res.json();
+}
+let busy = false;
+async function run(lines, unit = current) {
+  if (busy) return;
+  busy = true; document.body.style.cursor = "progress";
+  try {
+    absorb(unit, await api("/api/run", { unit, lines, since: units[unit].seq }));
+    $("conn").textContent = "";
+  } catch (e) {
+    $("conn").textContent = "Lost contact with adc_gui.py — is it still running?";
+  } finally { busy = false; document.body.style.cursor = ""; }
+}
+function absorb(unit, state) {
+  const u = units[unit];
+  if (state.feed.length) {
+    u.feed.push(...state.feed); if (u.feed.length > 800) u.feed.splice(0, u.feed.length - 800);
+    if (unit === current) appendFeed(state.feed);
+  }
+  u.seq = state.feed_seq; u.state = state;
+  renderTabs();
+  if (unit === current) render();
+}
+async function poll() {
+  for (const unit of Object.keys(units)) {
+    try { absorb(unit, await api(`/api/state?unit=${encodeURIComponent(unit)}&since=${units[unit].seq}`)); $("conn").textContent = ""; }
+    catch (e) { $("conn").textContent = "Lost contact with adc_gui.py — is it still running?"; }
+  }
+  setTimeout(poll, 400);
+}
+
+// EVENTS --------------------------------------------------------------------
+document.addEventListener("input", (e) => {
+  const k = e.target.dataset && e.target.dataset.k;
+  if (k && current) ui()[k] = e.target.value;
+});
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-cmd],[data-act]");
+  if (!t || t.disabled) return;
+  e.preventDefault();
+  if (t.dataset.confirm && !confirm(t.dataset.confirm)) return;
+  if (t.dataset.act) return actions[t.dataset.act](t.dataset);
+  const lines = t.dataset.cmd.split(";;").map((l) => l.replace(/\{(\w+)\}/g, (_, k) => String(val(k)).trim()));
+  run(lines);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || !e.target.dataset || !e.target.dataset.enter) return;
+  e.preventDefault();
+  document.querySelector(`[data-enter-target="${e.target.dataset.enter}"]`)?.click();
+});
+const actions = {
+  login() {
+    const user = String(val("login_user")).trim(), secret = String(val("login_secret"));
+    if (!user || !secret) return flash("Enter a user ID and a secret.");
+    ui().login_secret = "";
+    run([`login ${user} ${secret}`]);
+  },
+  pick(d) { ui().login_user = d.user; ui().login_secret = ""; lastHTML.screen = null; render(); setTimeout(() => document.querySelector('[data-k="login_secret"]')?.focus(), 0); },
+  demo(d) { ui().login_user = d.user; ui().login_secret = d.secret; lastHTML.screen = null; render(); },
+  tab(d) { selectUnit(d.unit); },
+};
+function flash(text) { appendFeed([{ kind: "info", text, t: Date.now() / 1000 }]); }
+
+$("console").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const line = $("cli").value.trim();
+  if (!line) return;
+  history.push(line); histPos = history.length; $("cli").value = "";
+  run([line]);
+});
+$("cli").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowUp" && histPos > 0) { $("cli").value = history[--histPos]; e.preventDefault(); }
+  if (e.key === "ArrowDown") { histPos = Math.min(history.length, histPos + 1); $("cli").value = history[histPos] || ""; e.preventDefault(); }
+});
+$("showhw").addEventListener("change", () => $("feed").classList.toggle("nohw", !$("showhw").checked));
+$("clearfeed").addEventListener("click", () => { U().feed = []; $("feed").innerHTML = ""; });
+
+// TABS AND STATUS -----------------------------------------------------------
+function selectUnit(unit) {
+  current = unit;
+  for (const k of Object.keys(lastHTML)) delete lastHTML[k];
+  $("feed").innerHTML = ""; appendFeed(U().feed);
+  renderTabs(); render();
+}
+function renderTabs() {
+  $("tabs").innerHTML = Object.entries(units).map(([id, u]) => {
+    const s = u.state || {};
+    const mode = s.powered === false ? "OFF" : (s.mode || "…");
+    return `<button class="tab" role="tab" data-act="tab" data-unit="${esc(id)}" aria-selected="${id === current}">
+      <span class="led ${s.led ? "on" : ""}" title="fault LED"></span>${esc(id)} <small>${esc(mode)}</small></button>`;
+  }).join("");
+}
+function renderStatus(s) {
+  const parts = [`<span class="chip"><b>${esc(s.unit_id)}</b></span>`];
+  if (!s.powered) {
+    parts.push(`<span class="chip bad mode-big"><b>NO POWER</b></span>`);
+  } else {
+    parts.push(`<span class="chip mode-big ${MODE_CLASS[s.mode] || ""}">Mode <b>${esc(s.mode)}</b></span>`);
+    parts.push(`<span class="chip ${s.led ? "bad" : ""}"><span class="led-dot ${s.led ? "on" : ""}"></span>Fault LED ${s.led ? "<b>ON</b>" : "off"}</span>`);
+    const link = s.hms_online ? `<span class="chip ok">HMS link <b>online</b></span>`
+      : `<span class="chip bad">HMS link <b>LOST</b>${s.queued ? ` · ${s.queued} queued` : ""}</span>`;
+    parts.push(link);
+    if (s.link_cut) parts.push(`<span class="chip warn">link cut by simulator</span>`);
+    if (s.faults.length) parts.push(`<span class="chip bad">${s.faults.length} active fault${s.faults.length > 1 ? "s" : ""}</span>`);
+  }
+  if (s.skipped > 0.5) parts.push(`<span class="chip">clock +${mmss(s.skipped)} skipped</span>`);
+  parts.push(`<span class="spacer"></span>`);
+  if (s.session) {
+    const warn = s.session.idle_left <= 30;
+    parts.push(`<span class="chip accent">Logged in: <b class="mono">${esc(s.session.user_id)}</b> (${esc(s.session.role)})</span>`);
+    parts.push(`<span class="chip ${warn ? "warn" : ""}" title="The session ends after ${info.idle_timeout} s without input">idle timeout ${mmss(s.session.idle_left)}</span>`);
+    parts.push(btn("Log out", "logout", "sm"));
+  } else if (s.powered) {
+    parts.push(`<span class="chip">No one logged in</span>`);
+  }
+  setHTML($("status"), parts.join(""));
+}
+
+// THE CABINET SCREEN ----------------------------------------------------------
+function render() {
+  const s = U().state;
+  if (!s) return;
+  renderStatus(s);
+  setHTML($("screen"), screenHTML(s));
+  setHTML($("sim"), simHTML(s));
+}
+
+function causeBox(causes, prefix = "Dispensing unavailable") {
+  if (!causes.length) return "";
+  const main = causes[0];
+  return `<div class="callout bad"><b>${prefix}:</b> ${esc(causes.map((c) => CAUSES[c]).join("; "))}. ${esc(ACTIONS[main])}</div>`;
+}
+
+function screenHTML(s) {
+  if (!s.powered) {
+    return `<div class="card-head"><h2>Cabinet screen</h2></div>
+      <div class="callout warn"><b>The ADC has no power.</b> Every bolt is locked. Turn the power back on in the simulator below.</div>`;
+  }
+  if (!s.session) return loginHTML(s);
+  const role = s.session.role;
+  if (role === "nurse") return nurseHTML(s);
+  if (role === "pharmacist") return refillHTML(s);
+  return repairHTML(s);
+}
+
+function loginHTML(s) {
+  const lockouts = Object.entries(s.lockouts || {});
+  const accounts = info.users.map((u) => {
+    const locked = s.lockouts[u.user_id];
+    return `<button class="account" data-act="pick" data-user="${esc(u.user_id)}">
+      <span><span class="who">${esc(u.user_id)}</span><br><span class="small muted">${esc(u.role ? cap(u.role) : "no role")}${locked ? ` · <b class="mismatch">locked ${mmss(locked)}</b>` : ""}</span></span>
+      <span class="small muted" data-act="demo" data-user="${esc(u.user_id)}" data-secret="${esc(u.demo_secret)}" title="Fill in the demo secret (${esc(u.demo_secret)})">use demo secret</span>
+    </button>`;
+  }).join("");
+  return `<div class="card-head"><h2>Cabinet screen</h2><span class="muted small">Log in to dispense, refill or repair</span></div>
+    ${s.mode === "FAULT" ? causeBox(s.causes, "The ADC is in FAULT mode") : ""}
+    <div class="login">
+      <div>
+        <div class="row" style="flex-direction:column;align-items:stretch;gap:0.6rem">
+          <label class="field">User ID ${input("login_user", 'type="text" list="userlist" autocomplete="off" spellcheck="false" data-enter="login"')}</label>
+          <datalist id="userlist">${info.users.map((u) => `<option value="${esc(u.user_id)}">`).join("")}</datalist>
+          <label class="field">Secret ${input("login_secret", 'type="password" autocomplete="off" data-enter="login"')}</label>
+          <div class="row"><button class="btn primary" data-act="login" data-enter-target="login">Log in</button></div>
+        </div>
+        <p class="small muted">The role comes from the ID: <span class="mono">nurse_</span>/<span class="mono">doctor_</span> dispense, <span class="mono">pharm_</span> refills, <span class="mono">tech_</span> repairs.
+        3 wrong secrets lock an ID for 5 minutes. Login needs the HMS to be running${s.faults.length ? ", and nurses and pharmacists are refused while a fault is active" : ""}.</p>
+        ${lockouts.length ? `<div class="callout warn small">${lockouts.map(([u, t]) => `<b class="mono">${esc(u)}</b> is locked for ${mmss(t)} more (skip time in the simulator to get past it).`).join("<br>")}</div>` : ""}
+      </div>
+      <div><h3 style="margin-top:0">Accounts in config.py</h3><div class="accounts">${accounts}</div></div>
+    </div>`;
+}
+
+function invRow(s, d) { return s.drawers.find((x) => x.drawer === d); }
+
+function nurseHTML(s) {
+  const d = s.dispense, phase = d.phase;
+  const order = ["choose", "qty", "unlocking", "extending", "open", "relocking"];
+  const now = phase === "idle" ? (d.drug ? "qty" : "choose") : phase;
+  const names = { choose: "Choose drug", qty: "Quantity & HMS approval", unlocking: "Unlocking", extending: "Drawer opening", open: "Remove items & close", relocking: "Relocking" };
+  const steps = order.map((p, i) => `<div class="step ${i < order.indexOf(now) ? "done" : p === now ? "now" : ""}">${names[p]}</div>`).join("");
+  const unavailable = s.mode !== "NORMAL" && phase === "idle";
+  const drugs = s.drawers.map((r) => {
+    const sel = d.drug === r.drug;
+    return `<button class="drug ${sel ? "selected" : ""}" data-cmd="drug ${esc(r.drug)}" ${phase !== "idle" || unavailable ? "disabled" : ""}>
+      <span class="name">${esc(r.drug)}</span>
+      <span class="qty">Drawer ${r.drawer} · ${r.recorded} recorded</span>
+      ${r.low ? '<span><span class="tag low">CRITICALLY LOW</span></span>' : ""}</button>`;
+  }).join("");
+  let body = "";
+  if (phase === "idle") {
+    const max = d.drug ? (s.drawers.find((r) => r.drug === d.drug)?.recorded ?? "") : "";
+    body = `<h3>Quantity</h3>
+      <div class="row">
+        ${input("qty", `type="number" min="1" ${max !== "" ? `max="${max}"` : ""} data-enter="qty" ${!d.drug || unavailable ? "disabled" : ""}`, "1")}
+        <button class="btn primary" data-cmd="qty {qty}" data-enter-target="qty" ${!d.drug || unavailable ? "disabled" : ""}>Request dispense${d.drug ? ` of ${esc(d.drug)}` : ""}</button>
+        <span class="small muted">${d.drug ? "The HMS must approve before the drawer unlocks." : "Choose a drug first."}</span>
+      </div>`;
+  } else {
+    const r = invRow(s, d.drawer);
+    const removed = d.baseline - r.physical;
+    if (phase === "open") {
+      body = `<div class="callout info"><b>Drawer ${d.drawer} is open.</b> Remove exactly <b>${d.qty} × ${esc(d.drug)}</b>, then close the drawer. The sensor checks the count when it closes; a wrong count reopens the drawer.</div>
+        <div class="row" style="justify-content:space-between">
+          <div class="counts"><div><span>Taken out so far</span><b class="bigcount ${removed !== d.qty ? "mismatch" : ""}">${removed}</b></div><div><span>Requested</span><b class="bigcount">${d.qty}</b></div></div>
+          <div class="row">
+            ${simbtn(`Take out ${d.qty}`, `sim remove ${d.drawer} ${d.qty}`)}
+            ${simbtn("Take out 1", `sim remove ${d.drawer} 1`)}
+            ${simbtn("Put back 1", `sim add ${d.drawer} 1`)}
+            ${btn("Close drawer", `sim close ${d.drawer}`, "primary")}
+          </div>
+        </div>
+        <p class="small muted">The yellow buttons act in the simulator (your hands on the drawer); you can also use the drawer card below.</p>`;
+    } else {
+      const what = { unlocking: `Approved: ${d.qty} × ${d.drug}. Unlocking drawer ${d.drawer}…`, extending: `Drawer ${d.drawer} is opening…`, relocking: `Count correct. Locking drawer ${d.drawer}…` }[phase];
+      body = `<div class="callout ${phase === "relocking" ? "ok" : "info"}">${esc(what)}</div>`;
+    }
+  }
+  return `<div class="card-head"><h2>Dispense medication</h2><span class="muted small">Nurse / doctor</span></div>
+    ${unavailable ? causeBox(s.causes.length ? s.causes : ["mode"]) : ""}
+    <div class="steps">${steps}</div>
+    <h3 style="margin-top:0">Drug</h3><div class="drugs">${drugs}</div>
+    ${body}`;
+}
+
+function posTag(p) { return `<span class="tag ${p}">${p.toUpperCase()}</span>`; }
+
+function refillHTML(s) {
+  const r = s.refill;
+  if (s.mode !== "REFILL") {
+    return `<div class="card-head"><h2>Refill</h2></div><div class="callout warn">Refilling cannot be used while the ADC is in ${esc(s.mode)} mode.</div>`;
+  }
+  const rows = s.drawers.map((x) => {
+    const active = r.phase !== "none" && r.drawer === x.drawer;
+    let act;
+    if (!active) {
+      act = btn("Unlock", `refill unlock ${x.drawer}`, "sm", r.phase !== "none" || r.finishing ? "disabled" : "");
+    } else if (r.phase === "unlocking") {
+      act = `<span class="muted small">Unlocking…</span>`;
+    } else if (r.phase === "unlocked") {
+      act = btn("Open drawer", `refill extend ${x.drawer}`, "sm primary");
+    } else if (r.phase === "extending") {
+      act = `<span class="muted small">Opening…</span>`;
+    } else if (r.phase === "open") {
+      act = `<div class="row">${input("add_" + x.drawer, 'type="number" min="1" title="items to add"', "10")}
+        ${simbtn("Add items", `sim add ${x.drawer} {add_${x.drawer}}`)}
+        ${btn("Close drawer", `sim close ${x.drawer}`, "sm primary")}</div>`;
+    } else {
+      act = `<span class="muted small">Locking…</span>`;
+    }
+    return `<tr class="${active ? "active" : ""}"><td>${x.drawer}</td><td style="text-transform:capitalize"><b>${esc(x.drug)}</b></td>
+      <td>${x.recorded}${active && r.phase === "open" ? ` <span class="small muted">(${x.physical} inside now)</span>` : ""}</td><td>${info.low_threshold}</td>
+      <td>${x.low ? '<span class="tag low">CRITICALLY LOW</span>' : '<span class="small muted">ok</span>'}</td><td>${posTag(x.position)}</td><td>${act}</td></tr>`;
+  }).join("");
+  const low = s.drawers.filter((x) => x.low);
+  return `<div class="card-head"><h2>Refill</h2><span class="muted small">Pharmacist</span></div>
+    ${low.length ? `<div class="callout warn">Needs a refill: <b>${low.map((x) => esc(x.drug)).join(", ")}</b>. Critically low means fewer than ${info.low_threshold}.</div>`
+      : `<div class="callout ok">No drug is critically low. Any drawer can still be refilled.</div>`}
+    <table><thead><tr><th>Drawer</th><th>Drug</th><th>Recorded</th><th>Threshold</th><th>Status</th><th>Drawer</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="small muted">One drawer at a time: unlock it, open it, add stock, close it. When it closes, the sensor count becomes the new record and is sent to the HMS. The low flags clear when you finish.</p>
+    <div class="row">${btn(r.finishing ? "Finishing…" : "Finish refill", "refill finish", "primary", r.finishing ? "disabled" : "")} ${btn("Show all drawers in messages", "refill list", "sm")}</div>`;
+}
+
+function repairHTML(s) {
+  if (s.mode !== "REPAIR") {
+    return `<div class="card-head"><h2>Repair</h2></div><div class="callout warn">The repair menu cannot be used while the ADC is in ${esc(s.mode)} mode.</div>`;
+  }
+  const faults = s.faults.length ? `<table><thead><tr><th>#</th><th>Kind</th><th>Component</th><th>Raised</th><th></th></tr></thead><tbody>${
+    s.faults.map((f) => `<tr><td>${f.fault_id}</td><td><b>${esc(f.kind)}</b></td><td class="mono">${esc(f.component)}</td>
+      <td class="small muted">${new Date(f.raised_at * 1000).toLocaleTimeString()}</td><td>${btn("Clear", `repair clear ${f.fault_id}`, "sm ok")}</td></tr>`).join("")
+  }</tbody></table><p class="small muted">Clearing a fault only removes it from the list. Fix the part in the simulator first, or the self-check will raise it again.</p>`
+    : `<div class="callout ok">No active faults.</div>`;
+  const drawers = s.drawers.map((x) => `<tr><td>${x.drawer}</td><td style="text-transform:capitalize">${esc(x.drug)}</td><td>${posTag(x.position)}
+      ${x.injected.map((p) => `<span class="tag broken">${esc(p)} broken</span>`).join(" ")}</td>
+      <td>${x.recorded}${x.recorded !== x.physical ? ` <span class="small mismatch">(${x.physical} inside)</span>` : ""}</td>
+      <td><div class="row">${btn("Unlock", `repair unlock ${x.drawer}`, "sm")}${btn("Extend", `repair extend ${x.drawer}`, "sm", x.position === "locked" ? 'title="Unlock first"' : "")}${btn("Lock", `repair lock ${x.drawer}`, "sm")}
+      ${x.position === "open" ? simbtn("Close", `sim close ${x.drawer}`) : ""}</div></td>
+      <td><div class="row">${input("cal_" + x.drawer, `type="number" min="0" placeholder="${x.physical}" title="reference count (what is really inside: ${x.physical})"`)}${btn("Calibrate", `repair calibrate ${x.drawer} {cal_${x.drawer}}`, "sm")}</div></td></tr>`).join("");
+  const lv = s.log_view;
+  let log = `<div class="row">${btn("Load event log", "repair log 1", "sm")}</div>`;
+  if (lv) {
+    const pages = Math.max(1, Math.ceil(lv.total / 20));
+    log = `<div class="row" style="margin-bottom:0.4rem">${btn("‹ Newer", `repair log ${lv.page - 1}`, "sm", lv.page <= 1 ? "disabled" : "")}
+      <span class="small muted">Page ${lv.page} of ${pages} · ${lv.total} events, newest first</span>
+      ${btn("Older ›", `repair log ${lv.page + 1}`, "sm", lv.page >= pages ? "disabled" : "")} ${btn("Refresh", `repair log ${lv.page}`, "sm")}</div>
+      <div style="max-height:22rem;overflow:auto"><table><thead><tr><th>#</th><th>Time</th><th>Event</th><th>User</th><th>Component</th><th>Details</th></tr></thead><tbody>${
+        lv.entries.map((e) => `<tr><td class="small">${e.seq}</td><td class="small">${new Date(e.ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td><td><b>${esc(e.kind)}</b></td>
+        <td class="mono small">${esc(e.user_id || "–")}</td><td class="mono small">${esc(e.component || "–")}</td>
+        <td class="small">${esc(Object.entries(e.details).map(([k, v]) => `${k}=${v}`).join(", "))}</td></tr>`).join("")
+      }</tbody></table></div><p class="small muted">Viewing the log is itself logged (view_log).</p>`;
+  }
+  return `<div class="card-head"><h2>Repair menu</h2><span class="muted small">Repair technician · every action is logged with your ID</span></div>
+    <h3 style="margin-top:0">Active faults</h3>${faults}
+    <h3>Drawers</h3>
+    <table><thead><tr><th>#</th><th>Drug</th><th>State</th><th>Recorded</th><th>Drive</th><th>Calibrate sensor to</th></tr></thead><tbody>${drawers}</tbody></table>
+    <p class="small muted">Calibration sets the sensor to the reference count and makes it the record. Use the real count (shown as the placeholder).</p>
+    <h3>Event log</h3>${log}
+    <h3>Session</h3>
+    <div class="row">${btn(s.repair.finishing ? "Finishing…" : "Finish repair", "repair finish", "primary", s.repair.finishing ? "disabled" : "")}
+      ${btn("Reboot ADC", "repair reboot", "danger", 'data-confirm="Reboot the ADC software? Your session ends; faults and records are kept."')}
+      ${btn("List faults in messages", "repair faults", "sm")}</div>
+    <p class="small muted">Finish locks every drawer, sends the cabinet state to the HMS and ends the session.</p>`;
+}
+
+// THE SIMULATOR -------------------------------------------------------------------
+function simHTML(s) {
+  const global = `<div class="simglobal">
+    <div class="simbox"><span class="lbl">HMS connection</span><div class="row">
+      ${s.link_cut ? simbtn("Restore link", "sim hms up") : simbtn("Cut link", "sim hms down")}
+      <span class="small muted">${s.link_cut ? "cut" : "connected"}</span></div></div>
+    <div class="simbox"><span class="lbl">Power & software</span><div class="row">
+      ${s.powered ? simbtn("Power off", "sim power off", 'data-confirm="Cut power to this ADC?"') : simbtn("Power on", "sim power on")}
+      ${simbtn("Restart software", "sim restart", s.powered ? "" : "disabled")}</div></div>
+    <div class="simbox"><span class="lbl">Skip time</span><div class="row">
+      ${simbtn("+10 s", "sim wait 10")}${simbtn("+2 min", "sim wait 120", 'title="past the idle timeout"')}${simbtn("+5 min", "sim wait 300", 'title="past the login lockout"')}
+      ${input("wait", 'type="number" min="0" title="seconds"', "30")}${simbtn("Skip", "sim wait {wait}")}</div></div>
+    <div class="simbox"><span class="lbl">Software fault</span><div class="row">
+      ${input("soft", 'type="text" style="width:9rem" title="component that reports an invalid state"', "adc.dispensing")}
+      ${simbtn("Report", "sim softfault {soft}", s.powered ? "" : "disabled")}</div></div>
+  </div>`;
+  const cards = s.drawers.map((x) => {
+    const parts = info.injectable.map((p) => {
+      const broken = x.injected.includes(p);
+      return `<button class="part ${broken ? "broken" : ""}" data-cmd="sim ${broken ? "fix" : "break"} ${p} ${x.drawer}" title="${broken ? "Replace the broken" : "Break the"} ${p}">${p}${broken ? " ✗" : ""}</button>`;
+    }).join("");
+    const mism = x.recorded !== null && x.recorded !== x.physical;
+    return `<div class="drawer pos-${x.position}">
+      <div class="face"><div><div class="title">${x.drawer} · ${esc(x.drug)}</div><div class="row" style="gap:0.3rem;margin-top:0.2rem">${posTag(x.position)}${x.low ? '<span class="tag low">LOW</span>' : ""}</div></div>
+        <div class="counts"><div><span>Inside</span><b class="bigcount">${x.physical}</b></div><div><span>Recorded</span><b class="bigcount ${mism ? "mismatch" : ""}">${x.recorded ?? "–"}</b></div></div></div>
+      <div class="body">
+        <div class="row">${x.position === "open" ? simbtn("Close drawer", `sim close ${x.drawer}`) : simbtn("Pull open by hand", `sim pull ${x.drawer}`)}</div>
+        <div class="row">${input("n_" + x.drawer, 'type="number" min="1" title="number of items"', "1")}
+          ${simbtn("Remove", `sim remove ${x.drawer} {n_${x.drawer}}`, x.position !== "open" ? 'disabled title="the drawer must be open"' : "")}
+          ${simbtn("Add", `sim add ${x.drawer} {n_${x.drawer}}`, x.position !== "open" ? 'disabled title="the drawer must be open"' : "")}</div>
+        <div class="row small"><span class="muted">Behind the ADC's back:</span>${simbtn("−1", `sim drift ${x.drawer} -1`)}${simbtn("+1", `sim drift ${x.drawer} 1`)}</div>
+        <div><div class="small muted" style="margin-bottom:0.25rem">Parts (click to break / replace)</div><div class="parts">${parts}</div></div>
+      </div></div>`;
+  }).join("");
+  return `<div class="card-head"><h2>Simulator: the physical cabinet</h2><div class="row">${btn("sim status", "sim status", "sm")}</div></div>
+    <p class="small muted" style="margin-top:-0.4rem">What a person or the world does to the cabinet: hands on drawers, broken parts, the network, power, time. These are the <span class="mono">sim …</span> commands.</p>
+    ${global}<div class="drawers">${cards}</div>`;
+}
+
+// FEED ------------------------------------------------------------------------
+function appendFeed(entries) {
+  const feed = $("feed");
+  const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60;
+  for (const e of entries) {
+    const div = document.createElement("div");
+    div.className = `entry ${e.kind}`;
+    const time = `<span class="time">${new Date(e.t * 1000).toLocaleTimeString()}</span>`;
+    if (e.kind === "log") {
+      const first = e.text.split("\n")[0];
+      div.innerHTML = `<details><summary>${esc(first)}</summary><pre>${esc(e.text.split("\n").slice(1).join("\n"))}</pre></details>`;
+    } else if (e.kind === "alert") {
+      div.innerHTML = time + esc(e.text.replace(/^!! ALERT: /, "⚠ "));
+    } else if (e.kind === "cmd") {
+      div.textContent = e.text;
+    } else {
+      div.innerHTML = (e.kind === "screen" ? time : "") + (e.tag ? `<span class="etag">${esc(e.tag)}</span>` : "") + esc(e.text);
+    }
+    feed.appendChild(div);
+  }
+  while (feed.children.length > 800) feed.firstChild.remove();
+  if (atBottom) feed.scrollTop = feed.scrollHeight;
+}
+
+// START ---------------------------------------------------------------------
+(async function start() {
+  info = await api("/api/info");
+  $("dash").href = info.dashboard;
+  for (const id of info.units) units[id] = { state: null, feed: [], seq: 0, ui: {} };
+  for (const [id, err] of Object.entries(info.errors)) flash(`${id}: ${err}`);
+  current = info.units[0];
+  renderTabs();
+  poll();
+})();
+</script>
+</body>
+</html>
