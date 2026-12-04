@@ -6,7 +6,7 @@ from hms.database_handler import DatabaseHandler
 from hms.udp_adc_connect import UdpTransport
 from hms.web_server import WebServer
 from hms.logger import EventLogger
-from hms.config import *
+from config import *
 
 def main() -> None:
     logger = EventLogger()
