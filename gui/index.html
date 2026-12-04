@@ -3,388 +3,1113 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ADC control</title>
+<title>ADC</title>
 <link rel="icon" href="data:,">
 <style>
   :root {
-    --paper: #E8EDF0; --surface: #FFFFFF; --sunken: #F3F6F8;
-    --ink: #17252D; --muted: #56666F; --line: #C9D3D9; --accent: #1D5C77; --accent-soft: #DCEAF1;
-    --ok: #2B7A52; --ok-soft: #DCEEE3;
-    --warn: #9A620A; --warn-soft: #F6E8CC;
-    --bad: #B3261E; --bad-soft: #F6DAD7;
-    --off: #66737B; --off-soft: #E1E6E9;
-    --refill: #275FA8; --refill-soft: #DCE6F6;
-    --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    color: var(--ink); background: var(--paper); font-size: 15px;
+    --bg: #FFFFFF;
+    --bg-subtle: #F7F7F8;
+    --bg-sidebar: #FAFAFB;
+    --hover: rgba(0, 0, 0, 0.04);
+    --fill: rgba(0, 0, 0, 0.055);
+    --fill-hover: rgba(0, 0, 0, 0.095);
+
+    --label: #1D1D1F;
+    --label-2: #6E6E73;
+    --label-3: #8E8E93;
+    --sep: rgba(0, 0, 0, 0.09);
+    --sep-soft: rgba(0, 0, 0, 0.055);
+
+    --blue: #0071E3;
+    --blue-hover: #0077ED;
+    --blue-tint: rgba(0, 113, 227, 0.08);
+    --green: #1F7A35;
+    --green-dot: #34C759;
+    --orange: #B25000;
+    --orange-dot: #FF9500;
+    --orange-tint: rgba(255, 149, 0, 0.10);
+    --red: #D70015;
+    --red-dot: #FF3B30;
+    --red-tint: rgba(255, 59, 48, 0.09);
+
+    --radius: 6px;
+    --ease: cubic-bezier(0.25, 1, 0.5, 1);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Helvetica Neue", sans-serif;
+    --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    font-family: var(--font);
+    font-size: 13.5px;
+    color: var(--label);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
+
   * { box-sizing: border-box; }
-  body { margin: 0; line-height: 1.4; }
+  html, body { height: 100%; margin: 0; overflow: hidden; line-height: 1.4; }
   button, input, select { font: inherit; color: inherit; }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  h2 { font-size: 1.05rem; margin: 0; font-weight: 650; }
-  h3 { font-size: 0.8rem; margin: 1.1rem 0 0.5rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 650; }
-  .muted { color: var(--muted); }
-  .small { font-size: 0.85rem; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.25); }
+
   .mono { font-family: var(--mono); }
+  .tnum { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--label-2); }
+  .subtle { color: var(--label-3); }
+  .cap { text-transform: capitalize; }
 
-  /* top bar ------------------------------------------------------------ */
-  .top { background: var(--ink); color: #fff; padding: 0.6rem 1.25rem; display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
-  .top .brand { font-weight: 700; letter-spacing: 0.01em; }
-  .tabs { display: flex; gap: 0.35rem; flex-wrap: wrap; }
-  .tab { background: transparent; border: 1px solid #4A5C66; color: #DCE4E8; border-radius: 999px; padding: 0.25rem 0.8rem; cursor: pointer; display: flex; align-items: center; gap: 0.45rem; }
-  .tab[aria-selected="true"] { background: #fff; color: var(--ink); border-color: #fff; }
-  .tab .led { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #5B6B74; }
-  .tab .led.on { background: #FF5A4E; box-shadow: 0 0 6px #FF5A4E; }
-  .tab small { opacity: 0.75; font-size: 0.75rem; }
-  .top .spacer { flex: 1; }
-  .top a { color: #BFD9E6; font-size: 0.875rem; }
-  .conn { font-size: 0.8rem; color: #FFB4AE; }
+  /* Full-viewport macOS App Shell ------------------------------------------ */
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+  }
 
-  /* status strip ------------------------------------------------------- */
-  .status { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.75rem 1.25rem; background: var(--surface); border-bottom: 1px solid var(--line); align-items: center; }
-  .chip { display: inline-flex; align-items: center; gap: 0.4rem; border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.85rem; background: var(--off-soft); color: var(--ink); border: 1px solid transparent; white-space: nowrap; }
-  .chip b { font-weight: 650; }
-  .chip.ok { background: var(--ok-soft); color: var(--ok); }
-  .chip.warn { background: var(--warn-soft); color: var(--warn); }
-  .chip.bad { background: var(--bad-soft); color: var(--bad); }
-  .chip.refill { background: var(--refill-soft); color: var(--refill); }
-  .chip.accent { background: var(--accent-soft); color: var(--accent); }
-  .led-dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: #B8C3C9; display: inline-block; }
-  .led-dot.on { background: #E0332A; box-shadow: 0 0 8px #E0332A; animation: blink 1s steps(2) infinite; }
-  @keyframes blink { 50% { opacity: 0.35; } }
-  .status .spacer { flex: 1; }
-  .mode-big { font-size: 1rem; padding: 0.3rem 0.9rem; }
+  /* Top Toolbar ------------------------------------------------------------ */
+  .topbar {
+    flex-shrink: 0;
+    height: 46px;
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-bottom: 1px solid var(--sep);
+  }
 
-  /* layout ------------------------------------------------------------- */
-  main { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: 1rem; padding: 1rem 1.25rem 1.5rem; align-items: start; }
-  @media (max-width: 980px) { main { grid-template-columns: 1fr; } .feed-card { position: static !important; height: 70vh !important; } }
-  .col { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; min-width: 0; }
-  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
-  .card.sim { background: #FBFAF6; border-style: dashed; border-color: #CFC6B0; }
-  .card.sim .card-head h2::before { content: "SIM"; font-size: 0.65rem; letter-spacing: 0.08em; background: #E9E1CB; color: #6B5A2E; border-radius: 4px; padding: 0.1rem 0.35rem; margin-right: 0.5rem; vertical-align: 2px; }
+  .brand {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--label);
+    white-space: nowrap;
+  }
 
-  /* controls ----------------------------------------------------------- */
-  .btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 0.38rem 0.8rem; cursor: pointer; white-space: nowrap; }
-  .btn:hover:not(:disabled) { border-color: var(--accent); }
-  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .btn.primary:hover:not(:disabled) { background: #164B62; }
-  .btn.danger { color: var(--bad); border-color: #E3B5B1; }
-  .btn.danger.solid { background: var(--bad); color: #fff; border-color: var(--bad); }
-  .btn.ok { color: var(--ok); border-color: #A9D1BA; }
-  .btn.sm { padding: 0.2rem 0.55rem; font-size: 0.85rem; }
-  .btn.simbtn { background: #FFFDF6; border-color: #D9CFB5; }
-  .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-  input[type=text], input[type=password], input[type=number], select { border: 1px solid var(--line); border-radius: 6px; padding: 0.38rem 0.55rem; background: #fff; min-width: 0; }
-  input[type=number] { width: 4.8rem; }
-  input.wide { width: 14rem; }
-  label.field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); }
+  .segmented {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--fill);
+    gap: 1px;
+  }
+  .seg-btn {
+    border: 0;
+    background: transparent;
+    color: var(--label-2);
+    padding: 4px 10px;
+    border-radius: 5.5px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 140ms var(--ease), color 140ms var(--ease), transform 70ms ease;
+  }
+  .seg-btn:hover:not([aria-selected="true"]) { color: var(--label); }
+  .seg-btn:active { transform: scale(0.97); }
+  .seg-btn[aria-selected="true"] {
+    background: #FFFFFF;
+    color: var(--label);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.10);
+  }
 
-  .callout { border-radius: 8px; padding: 0.75rem 0.9rem; margin: 0.5rem 0; border: 1px solid; }
-  .callout.bad { background: var(--bad-soft); border-color: #E7B7B2; color: #6E1712; }
-  .callout.warn { background: var(--warn-soft); border-color: #E6CB95; color: #5B3B06; }
-  .callout.info { background: var(--accent-soft); border-color: #B5D0DE; color: #123B4C; }
-  .callout.ok { background: var(--ok-soft); border-color: #A9D1BA; color: #17462E; }
-  .callout b { font-weight: 650; }
+  .dot {
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    background: var(--label-3);
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .dot.ok { background: var(--green-dot); }
+  .dot.refill { background: var(--blue); }
+  .dot.repair { background: var(--orange-dot); }
+  .dot.fault { background: var(--red-dot); }
+  .dot.pulse { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
 
-  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
-  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); }
-  td { padding: 0.45rem 0.5rem; border-bottom: 1px solid #E5EBEE; vertical-align: middle; }
-  tr.active td { background: #F2F8FB; }
-  .tag { display: inline-block; border-radius: 4px; padding: 0.05rem 0.4rem; font-size: 0.75rem; font-weight: 650; letter-spacing: 0.02em; }
-  .tag.low { background: var(--bad-soft); color: var(--bad); }
-  .tag.locked { background: var(--off-soft); color: var(--off); }
-  .tag.unlocked { background: var(--warn-soft); color: var(--warn); }
-  .tag.open { background: var(--ok-soft); color: var(--ok); }
-  .tag.broken { background: #3B2A28; color: #FFD7D2; }
+  .status-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12.5px;
+    color: var(--label-2);
+    white-space: nowrap;
+  }
+  .stat-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 500;
+  }
+  .stat-item.ok { color: var(--green); }
+  .stat-item.blue { color: var(--blue); }
+  .stat-item.warn { color: var(--orange); }
+  .stat-item.bad { color: var(--red); }
 
-  /* login -------------------------------------------------------------- */
-  .login { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-  @media (max-width: 640px) { .login { grid-template-columns: 1fr; } }
-  .accounts { display: flex; flex-direction: column; gap: 0.4rem; }
-  .account { display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 0.45rem 0.7rem; background: var(--sunken); cursor: pointer; text-align: left; width: 100%; }
-  .account:hover { border-color: var(--accent); }
-  .account .who { font-family: var(--mono); font-size: 0.9rem; }
+  .spacer { flex: 1; }
 
-  /* nurse -------------------------------------------------------------- */
-  .steps { display: flex; gap: 0; margin: 0.25rem 0 1rem; flex-wrap: wrap; }
-  .step { flex: 1 1 0; min-width: 5.5rem; font-size: 0.75rem; color: var(--muted); padding: 0.45rem 0.4rem 0; border-top: 4px solid var(--line); }
-  .step.done { border-top-color: var(--ok); color: var(--ok); }
-  .step.now { border-top-color: var(--accent); color: var(--accent); font-weight: 650; }
-  .drugs { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; }
-  .drug { border: 2px solid var(--line); border-radius: 10px; padding: 0.7rem 0.8rem; background: #fff; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 0.2rem; }
-  .drug:hover:not(:disabled) { border-color: var(--accent); }
-  .drug.selected { border-color: var(--accent); background: var(--accent-soft); }
-  .drug:disabled { cursor: not-allowed; opacity: 0.55; }
-  .drug .name { font-weight: 650; text-transform: capitalize; font-size: 1.02rem; }
-  .drug .qty { font-size: 0.85rem; color: var(--muted); }
-  .bigcount { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .topbar-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .conn-alert { font-size: 12px; font-weight: 500; color: var(--red); }
+  .conn-alert:empty { display: none; }
 
-  /* simulator drawers --------------------------------------------------- */
-  .simglobal { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
-  .simbox { border: 1px solid #E4DCC6; background: #fff; border-radius: 8px; padding: 0.6rem 0.7rem; display: flex; flex-direction: column; gap: 0.45rem; }
-  .simbox .lbl { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: #7A6A44; font-weight: 650; }
-  .drawers { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: 0.75rem; }
-  .drawer { border: 1px solid #E4DCC6; background: #fff; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
-  .drawer .face { padding: 0.65rem 0.75rem; display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; border-bottom: 1px solid #EEE8D8; }
-  .drawer.pos-open .face { background: #EEF7F1; }
-  .drawer.pos-unlocked .face { background: #FBF3E2; }
-  .drawer .title { font-weight: 650; text-transform: capitalize; }
-  .drawer .body { padding: 0.6rem 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
-  .parts { display: flex; flex-wrap: wrap; gap: 0.3rem; }
-  .part { border: 1px solid var(--line); border-radius: 999px; padding: 0.12rem 0.55rem; font-size: 0.78rem; cursor: pointer; background: #fff; }
-  .part.broken { background: #3B2A28; color: #FFD7D2; border-color: #3B2A28; }
-  .counts { display: flex; gap: 1rem; align-items: baseline; }
-  .counts div { display: flex; flex-direction: column; }
-  .counts span { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-  .mismatch { color: var(--bad); }
+  /* Split Body ------------------------------------------------------------- */
+  .body-split {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(280px, 1fr) 1px var(--inspector-w, 316px);
+    overflow: hidden;
+  }
+  .body-split.inspector-closed { grid-template-columns: minmax(0, 1fr); }
+  .body-split.inspector-closed .inspector,
+  .body-split.inspector-closed .resizer-v { display: none; }
 
-  /* feed ---------------------------------------------------------------- */
-  .feed-card { position: sticky; top: 1rem; height: calc(100vh - 2rem); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-  .feed-card .card-head { padding: 0.8rem 1rem 0; margin-bottom: 0.5rem; }
-  .feed { flex: 1; overflow-y: auto; padding: 0 1rem 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
-  .entry { font-size: 0.88rem; white-space: pre-wrap; word-break: break-word; }
-  .entry.cmd { font-family: var(--mono); color: var(--accent); font-weight: 600; margin-top: 0.45rem; }
-  .entry.cmd::before { content: "› "; }
-  .entry.screen { background: var(--sunken); border-left: 3px solid var(--accent); padding: 0.4rem 0.6rem; border-radius: 0 6px 6px 0; }
-  .entry.alert { background: var(--bad-soft); color: #6E1712; border-left: 3px solid var(--bad); padding: 0.4rem 0.6rem; border-radius: 0 6px 6px 0; font-weight: 600; }
-  .entry.hw, .entry.sim { font-family: var(--mono); font-size: 0.78rem; color: #77684A; }
-  .entry.info { color: var(--muted); font-style: italic; }
-  .entry.error { color: var(--bad); font-family: var(--mono); font-size: 0.8rem; }
-  .entry.log summary { cursor: pointer; color: var(--accent); }
-  .entry.log pre { font-size: 0.75rem; margin: 0.3rem 0 0; overflow-x: auto; }
-  .entry .etag { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.05em; color: var(--accent); margin-right: 0.35rem; }
-  .entry .time { float: right; font-size: 0.7rem; color: #9AA7AE; margin-left: 0.5rem; }
+  /* Split Resizers (1px hairline, generous 9px invisible grab area) -------- */
+  .resizer-v, .resizer-h {
+    position: relative;
+    background: var(--sep);
+    z-index: 10;
+    flex-shrink: 0;
+    touch-action: none;
+    transition: background 120ms ease;
+  }
+  .resizer-v { cursor: col-resize; width: 1px; }
+  .resizer-h { cursor: row-resize; height: 1px; }
+  .resizer-v::before, .resizer-h::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+  }
+  .resizer-v::before { top: 0; bottom: 0; left: -5px; right: -5px; }
+  .resizer-h::before { left: 0; right: 0; top: -5px; bottom: -5px; }
+  .resizer-v::after, .resizer-h::after {
+    content: "";
+    position: absolute;
+    background: var(--blue);
+    opacity: 0;
+    transition: opacity 140ms ease;
+    pointer-events: none;
+  }
+  .resizer-v::after { top: 0; bottom: 0; left: -1px; width: 3px; }
+  .resizer-h::after { left: 0; right: 0; top: -1px; height: 3px; }
+  .resizer-v:hover::after, .resizer-v.dragging::after,
+  .resizer-h:hover::after, .resizer-h.dragging::after { opacity: 1; }
+  body.resizing-v, body.resizing-v * { cursor: col-resize !important; user-select: none !important; }
+  body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select: none !important; }
+
+  /* Left Main Column: Screen + Docked Simulator ---------------------------- */
+  .main-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg);
+    container-type: inline-size;
+    container-name: main;
+  }
+
+  .screen-pane {
+    flex: 1 1 0;
+    min-height: 120px;
+    overflow-y: auto;
+    padding: 20px 26px 18px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sim-pane {
+    flex: 0 0 auto;
+    height: var(--sim-h, auto);
+    max-height: 78%;
+    overflow-y: auto;
+    background: var(--bg-subtle);
+    padding: 10px 26px 13px;
+  }
+  .sim-pane.collapsed { height: auto !important; padding-bottom: 10px; overflow: hidden; }
+  .sim-pane.collapsed .sim-body { display: none; }
+
+  /* Right Activity & CLI Pane ---------------------------------------------- */
+  .inspector {
+    background: var(--bg-sidebar);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+  }
+  .inspector-head {
+    flex-shrink: 0;
+    height: 38px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--sep);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .inspector-title {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--label);
+  }
+
+  /* Typography & Section Headers ------------------------------------------- */
+  .view-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .view-title {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .view-sub {
+    font-size: 13px;
+    color: var(--label-2);
+    font-weight: 400;
+    margin-left: 8px;
+  }
+  .subhead {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--label-2);
+    margin: 16px 0 8px;
+  }
+  .subhead:first-child { margin-top: 0; }
+
+  /* Controls & Inputs ------------------------------------------------------ */
+  .btn {
+    border: 1px solid rgba(0, 0, 0, 0.11);
+    background: #FFFFFF;
+    color: var(--label);
+    border-radius: var(--radius);
+    padding: 5px 11px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 70ms ease;
+  }
+  .btn:hover:not(:disabled) { background: var(--bg-subtle); border-color: rgba(0, 0, 0, 0.18); }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #FFFFFF; }
+  .btn.primary:hover:not(:disabled) { background: var(--blue-hover); border-color: var(--blue-hover); }
+
+  .btn.danger { color: var(--red); border-color: rgba(215, 0, 21, 0.22); background: var(--red-tint); }
+  .btn.danger:hover:not(:disabled) { background: rgba(255, 59, 48, 0.15); }
+
+  .btn.ok { color: var(--green); border-color: rgba(31, 122, 53, 0.24); background: rgba(52, 199, 89, 0.10); }
+  .btn.ok:hover:not(:disabled) { background: rgba(52, 199, 89, 0.17); }
+
+  .btn.flat { border-color: transparent; background: transparent; color: var(--label-2); }
+  .btn.flat:hover:not(:disabled) { background: var(--fill); color: var(--label); }
+  .btn.flat.active { color: var(--blue); background: var(--blue-tint); }
+
+  .btn.sm { padding: 3.5px 9px; font-size: 12px; }
+  .btn.xs { padding: 2.5px 7px; font-size: 11.5px; border-radius: 5px; }
+  .btn.lg { padding: 8px 16px; font-size: 13.5px; font-weight: 500; border-radius: 7px; }
+
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+  input[type=text], input[type=password], input[type=number] {
+    border: 1px solid rgba(0, 0, 0, 0.14);
+    background: #FFFFFF;
+    border-radius: var(--radius);
+    padding: 6.5px 10px;
+    font-size: 13.5px;
+    color: var(--label);
+    min-width: 0;
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+  input:focus {
+    outline: none;
+    border-color: var(--blue);
+    box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.18);
+  }
+  input:disabled { opacity: 0.45; background: var(--bg-subtle); }
+  input.num-in { width: 54px; text-align: center; font-variant-numeric: tabular-nums; }
+  input.xs { padding: 3px 6px; font-size: 12px; border-radius: 5px; }
+
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12.5px; font-weight: 500; color: var(--label-2); }
+
+  /* Inline Alerts (flat left accent, no bulky boxes) ----------------------- */
+  .notice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    margin-bottom: 14px;
+    border-left: 3px solid var(--blue);
+    background: var(--blue-tint);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    font-size: 13px;
+  }
+  .notice.bad { border-left-color: var(--red); background: var(--red-tint); color: #9E0010; }
+  .notice.warn { border-left-color: var(--orange-dot); background: var(--orange-tint); color: #8A3D00; }
+  .notice strong { font-weight: 600; }
+
+  /* Power Off -------------------------------------------------------------- */
+  .power-off {
+    margin: auto;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .power-off h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+  .power-off p { margin: 0 0 6px; color: var(--label-2); font-size: 13px; }
+
+  /* Sign In ---------------------------------------------------------------- */
+  .login-split {
+    display: grid;
+    grid-template-columns: minmax(240px, 1fr) minmax(260px, 1.15fr);
+    gap: 36px;
+    align-items: start;
+  }
+  .login-form { display: flex; flex-direction: column; gap: 12px; }
+
+  .account-list {
+    border-top: 1px solid var(--sep);
+    border-bottom: 1px solid var(--sep);
+  }
+  .account-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 6px;
+    cursor: pointer;
+    transition: background 120ms ease;
+  }
+  .account-row + .account-row { border-top: 1px solid var(--sep-soft); }
+  .account-row:hover { background: var(--hover); }
+  .account-id { font-size: 13px; font-weight: 600; }
+  .account-role { font-size: 12.5px; color: var(--label-2); margin-left: 8px; }
+
+  /* Nurse Dispense --------------------------------------------------------- */
+  .step-strip {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .step-bar {
+    height: 2.5px;
+    background: var(--sep);
+    border-radius: 2px;
+    margin-bottom: 5px;
+  }
+  .step.done .step-bar { background: var(--green-dot); }
+  .step.now .step-bar { background: var(--blue); }
+  .step-txt { font-size: 12px; color: var(--label-3); }
+  .step.done .step-txt { color: var(--green); }
+  .step.now .step-txt { color: var(--label); font-weight: 600; }
+
+  /* Hairline matrix for drugs (not floating cards) */
+  .drug-matrix {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 1px solid var(--sep);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .drug-cell {
+    border: 0;
+    background: #FFFFFF;
+    padding: 16px 18px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: background 120ms ease;
+  }
+  .drug-cell + .drug-cell { border-left: 1px solid var(--sep); }
+  .drug-cell:hover:not(:disabled) { background: var(--bg-subtle); }
+  .drug-cell.selected {
+    background: var(--blue-tint);
+    box-shadow: inset 0 2.5px 0 var(--blue);
+  }
+  .drug-cell:disabled { opacity: 0.45; cursor: not-allowed; }
+  .drug-name { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; text-transform: capitalize; }
+  .drug-num { font-size: 24px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
+
+  .action-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 0;
+    border-top: 1px solid var(--sep-soft);
+  }
+
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid rgba(0, 0, 0, 0.14);
+    border-radius: var(--radius);
+    background: #FFFFFF;
+    overflow: hidden;
+  }
+  .stepper button {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    font-size: 15px;
+    display: grid;
+    place-items: center;
+  }
+  .stepper button:hover:not(:disabled) { background: var(--hover); }
+  .stepper button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .stepper input {
+    width: 44px;
+    border: 0;
+    border-left: 1px solid var(--sep-soft);
+    border-right: 1px solid var(--sep-soft);
+    border-radius: 0;
+    padding: 3px 0;
+    font-weight: 600;
+    box-shadow: none !important;
+  }
+
+  .collect-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 16px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--sep);
+    border-radius: 8px;
+    flex-wrap: wrap;
+  }
+  .collect-count { font-size: 26px; font-weight: 650; letter-spacing: -0.03em; line-height: 1; }
+  .collect-count.match { color: var(--green); }
+  .collect-count.mismatch { color: var(--orange); }
+
+  .busy-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--label-2);
+  }
+  .spinner {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    border: 2px solid rgba(0, 113, 227, 0.22);
+    border-top-color: var(--blue);
+    animation: spin 0.75s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Full-width Clean Tables (Refill & Repair) ------------------------------ */
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th {
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--label-2);
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--sep);
+    white-space: nowrap;
+  }
+  td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--sep-soft);
+    vertical-align: middle;
+  }
+  th:first-child, td:first-child { padding-left: 0; }
+  th:last-child, td:last-child { padding-right: 0; }
+  tr.row-active td { background: var(--blue-tint); }
+  .right { text-align: right; }
+
+  .state-txt { font-size: 12.5px; font-weight: 500; color: var(--label-2); }
+  .state-txt.open { color: var(--green); }
+  .state-txt.unlocked { color: var(--orange); }
+  .state-txt.bad { color: var(--red); }
+
+  .log-wrap { max-height: 150px; overflow-y: auto; border-top: 1px solid var(--sep); }
+
+  /* Docked Hardware Simulator (Flat, Dense, No Cards) ---------------------- */
+  .sim-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .sim-toggle {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--label);
+  }
+  .chevron { display: inline-block; font-size: 10px; color: var(--label-3); transition: transform 150ms ease; }
+  .collapsed .chevron { transform: rotate(-90deg); }
+
+  .sim-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding-bottom: 9px;
+    margin-bottom: 9px;
+    border-bottom: 1px solid var(--sep);
+  }
+  .sim-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sim-lbl {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--label-2);
+  }
+
+  .sim-drawers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+  }
+  .sim-col {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+    padding-right: 16px;
+  }
+  .sim-col + .sim-col {
+    border-left: 1px solid var(--sep);
+    padding-left: 16px;
+  }
+  .sim-col:last-child { padding-right: 0; }
+
+  .parts-strip {
+    display: inline-flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .part-btn {
+    border: 1px solid rgba(0, 0, 0, 0.10);
+    background: #FFFFFF;
+    color: var(--label-2);
+    border-radius: 4.5px;
+    padding: 2px 6.5px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 110ms ease, color 110ms ease;
+  }
+  .part-btn:hover { color: var(--label); border-color: rgba(0, 0, 0, 0.2); }
+  .part-btn.broken {
+    background: var(--red);
+    border-color: var(--red);
+    color: #FFFFFF;
+    font-weight: 600;
+  }
+
+  /* Activity Stream (Flat hairline rows, no bubbly cards) ------------------ */
+  .feed {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px 14px 10px;
+    display: flex;
+    flex-direction: column;
+  }
+  .entry {
+    font-size: 12px;
+    line-height: 1.42;
+    white-space: pre-wrap;
+    word-break: break-word;
+    padding: 5px 0;
+  }
+  .entry.screen, .entry.alert {
+    border-bottom: 1px solid var(--sep-soft);
+    padding: 7px 0;
+  }
+  .entry.cmd {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--blue);
+    font-weight: 500;
+    padding: 6px 0 2px;
+  }
+  .entry.cmd::before { content: "› "; opacity: 0.65; }
+  .entry.alert { color: var(--red); font-weight: 500; }
+  .entry.hw, .entry.sim {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--label-3);
+    padding: 1.5px 0;
+  }
+  .entry.info { color: var(--label-2); font-size: 11.5px; }
+  .entry.error { color: var(--red); font-family: var(--mono); font-size: 11.5px; }
+  .entry.log summary { cursor: pointer; color: var(--blue); font-weight: 500; }
+  .entry.log pre { font-size: 10.5px; margin: 4px 0 0; overflow-x: auto; color: var(--label-2); }
+  .entry-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 1px;
+  }
+  .entry-tag { font-size: 11px; font-weight: 600; color: var(--blue); }
+  .entry-time { font-size: 10.5px; color: var(--label-3); font-variant-numeric: tabular-nums; margin-left: auto; }
   .feed.nohw .entry.hw, .feed.nohw .entry.sim.auto { display: none; }
-  .console { border-top: 1px solid var(--line); padding: 0.6rem 1rem 0.8rem; display: flex; gap: 0.5rem; background: var(--sunken); }
-  .console input { flex: 1; font-family: var(--mono); font-size: 0.88rem; }
-  .empty { color: var(--muted); font-style: italic; padding: 0.5rem 0; }
+
+  .console-bar {
+    flex-shrink: 0;
+    border-top: 1px solid var(--sep);
+    padding: 8px 10px;
+    display: flex;
+    gap: 6px;
+    background: #FFFFFF;
+  }
+  .console-bar input {
+    flex: 1;
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 5.5px 9px;
+  }
+
+  @container main (max-width: 660px) {
+    .sim-drawers { grid-template-columns: 1fr; gap: 10px; }
+    .sim-col { padding: 0; }
+    .sim-col + .sim-col { border-left: 0; border-top: 1px solid var(--sep); padding: 10px 0 0; }
+  }
+  @container main (max-width: 540px) {
+    .login-split { grid-template-columns: 1fr; gap: 20px; }
+    .drug-matrix { grid-template-columns: 1fr; }
+    .drug-cell + .drug-cell { border-left: 0; border-top: 1px solid var(--sep); }
+  }
+
+  @media (max-width: 960px) {
+    html, body { overflow: auto; }
+    .app { height: auto; min-height: 100vh; overflow: visible; }
+    .body-split { grid-template-columns: 1fr; overflow: visible; }
+    .resizer-v, .resizer-h { display: none; }
+    .sim-pane { border-top: 1px solid var(--sep); height: auto !important; max-height: none; }
+    .inspector { border-top: 1px solid var(--sep); height: 340px; }
+    .sim-drawers { grid-template-columns: 1fr; gap: 12px; }
+    .sim-col { padding: 0; }
+    .sim-col + .sim-col { border-left: 0; border-top: 1px solid var(--sep); padding: 10px 0 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .topbar { background: #FFFFFF; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  }
 </style>
 </head>
 <body>
-<div class="top">
-  <span class="brand">ADC control</span>
-  <div class="tabs" id="tabs" role="tablist"></div>
-  <span class="conn" id="conn"></span>
-  <span class="spacer"></span>
-  <a id="dash" target="_blank" rel="noopener">HMS dashboard ↗</a>
-</div>
-<div class="status" id="status"></div>
-<main>
-  <div class="col">
-    <section class="card" id="screen"></section>
-    <section class="card sim" id="sim"></section>
-  </div>
-  <section class="card feed-card">
-    <div class="card-head">
-      <h2>Messages</h2>
-      <div class="row small">
-        <label><input type="checkbox" id="showhw" checked> hardware events</label>
-        <button class="btn sm" id="clearfeed">Clear</button>
-      </div>
+<div class="app">
+  <header class="topbar">
+    <div class="segmented" id="tabs" role="tablist" aria-label="Cabinet units"></div>
+    <div class="status-line" id="status"></div>
+    <span class="conn-alert" id="conn"></span>
+    <div class="spacer"></div>
+    <div class="topbar-right">
+      <div class="row" id="session-bar" style="gap:8px"></div>
+      <a class="btn flat sm" id="dash" target="_blank" rel="noopener">HMS ↗</a>
+      <button class="btn flat sm active" id="toggle-inspector" aria-pressed="true">Activity</button>
     </div>
-    <div class="feed" id="feed" aria-live="polite"></div>
-    <form class="console" id="console">
-      <input type="text" id="cli" placeholder="Type any CLI command: help, sim help, refill list …" autocomplete="off" spellcheck="false">
-      <button class="btn" type="submit">Run</button>
-    </form>
-  </section>
-</main>
+  </header>
+
+  <div class="body-split" id="workspace">
+    <div class="main-pane" id="main-pane">
+      <main class="screen-pane" id="screen"></main>
+      <div class="resizer-h" id="resizer-h" role="separator" aria-orientation="horizontal" aria-label="Resize hardware simulator" tabindex="0" title="Drag to resize · Double-click to reset"></div>
+      <section class="sim-pane" id="sim"></section>
+    </div>
+
+    <div class="resizer-v" id="resizer-v" role="separator" aria-orientation="vertical" aria-label="Resize activity panel" tabindex="0" title="Drag to resize · Double-click to reset"></div>
+
+    <aside class="inspector" id="inspector" aria-label="Activity log and CLI">
+      <div class="inspector-head">
+        <h2 class="inspector-title">Activity</h2>
+        <div class="row" style="gap:4px">
+          <button class="btn flat xs active" id="showhw" aria-pressed="true">Hardware</button>
+          <button class="btn flat xs" id="clearfeed">Clear</button>
+        </div>
+      </div>
+      <div class="feed" id="feed" aria-live="polite"></div>
+      <form class="console-bar" id="console">
+        <input type="text" id="cli" placeholder="Command…" autocomplete="off" spellcheck="false">
+        <button class="btn sm primary" type="submit">Run</button>
+      </form>
+    </aside>
+  </div>
+</div>
 
 <script>
 const CAUSES = {
-  fault: "a hardware or software fault is active",
-  critically_low: "a drug is critically low",
-  offline: "communication with the monitoring system is lost",
-  mode: "the ADC is not in normal mode",
+  fault: "Active fault",
+  critically_low: "Critically low stock",
+  offline: "HMS offline",
+  mode: "Unavailable in current mode",
 };
 const ACTIONS = {
-  fault: "Call a repair technician to clear the fault.",
-  critically_low: "Ask a pharmacist to refill the cabinet.",
-  offline: "Wait for communication to be restored, or contact hospital IT.",
-  mode: "Wait until the current session ends.",
+  fault: "Contact a technician.",
+  critically_low: "Refill required.",
+  offline: "Waiting for HMS.",
+  mode: "Finish active session first.",
 };
-const MODE_CLASS = { NORMAL: "ok", REFILL: "refill", REPAIR: "warn", FAULT: "bad" };
+const MODE_META = {
+  NORMAL: { label: "Normal", cls: "ok", dot: "ok" },
+  REFILL: { label: "Refill", cls: "blue", dot: "refill" },
+  REPAIR: { label: "Repair", cls: "warn", dot: "repair" },
+  FAULT:  { label: "Fault",  cls: "bad", dot: "fault" },
+};
 
 let info = null;
 let current = null;
-const units = {};          // unit -> {state, feed:[], seq, ui:{}}
-const history = []; let histPos = 0;
+let simCollapsed = false;
+let showHW = true;
+const units = {};
+const history = [];
+let histPos = 0;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
+const titleTag = (s) => s ? s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : s;
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const U = () => units[current];
 const ui = () => U().ui;
 const val = (k, d = "") => (ui()[k] ?? d);
 
+function roleLabel(role, userId = "") {
+  if (userId.startsWith("doctor_")) return "Doctor";
+  if (role === "repair technician") return "Technician";
+  return role ? cap(role) : "User";
+}
+
 // RENDERING WITHOUT LOSING FOCUS ------------------------------------------
 const lastHTML = {};
+function updateQtyButton() {
+  const submitBtn = document.querySelector('[data-enter-target="qty"]');
+  const s = U()?.state;
+  if (!submitBtn || !s?.dispense?.drug) return;
+  const raw = ui().qty !== undefined ? ui().qty : (document.querySelector('[data-k="qty"]')?.value ?? "1");
+  const n = parseInt(raw, 10);
+  submitBtn.textContent = n > 0 ? `Dispense ${n} ${cap(s.dispense.drug)}` : `Dispense ${cap(s.dispense.drug)}`;
+}
+
+function hydrateInputs(root, force = false) {
+  if (!current) return;
+  for (const inp of root.querySelectorAll("[data-k]")) {
+    const k = inp.dataset.k;
+    const next = ui()[k] !== undefined ? String(ui()[k]) : (inp.dataset.def ?? "");
+    if ((force || inp !== document.activeElement) && inp.value !== next) inp.value = next;
+  }
+  updateQtyButton();
+}
+
 function setHTML(el, html) {
   if (lastHTML[el.id] === html) return;
   lastHTML[el.id] = html;
   const active = document.activeElement;
   const key = active && el.contains(active) ? active.dataset.k : null;
-  const sel = key && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null;
+  let sel = null;
+  if (key) {
+    try { if (active.selectionStart != null) sel = [active.selectionStart, active.selectionEnd]; } catch (_) {}
+  }
   el.innerHTML = html;
+  hydrateInputs(el, true);
   if (key) {
     const again = el.querySelector(`[data-k="${CSS.escape(key)}"]`);
-    if (again) { again.focus(); if (sel) try { again.setSelectionRange(...sel); } catch (_) {} }
+    if (again) {
+      again.focus();
+      if (sel) try { again.setSelectionRange(...sel); } catch (_) {}
+    }
   }
 }
-const input = (k, attrs = "", def = "") => `<input data-k="${esc(k)}" value="${esc(val(k, def))}" ${attrs}>`;
-const btn = (label, cmd, cls = "", extra = "") => `<button class="btn ${cls}" data-cmd="${esc(cmd)}" ${extra}>${label}</button>`;
-const simbtn = (label, cmd, extra = "") => btn(label, cmd, "simbtn sm", extra);
 
-// TALKING TO adc_gui.py ------------------------------------------------------
+const input = (k, attrs = "", def = "") => `<input data-k="${esc(k)}" data-def="${esc(def)}" ${attrs}>`;
+const btn = (label, cmd, cls = "", extra = "") => `<button class="btn ${cls}" data-cmd="${esc(cmd)}" ${extra}>${label}</button>`;
+
+// API ---------------------------------------------------------------------
 async function api(path, body) {
-  const res = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const res = await fetch(path, body ? {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  } : {});
   if (!res.ok) throw new Error(`${res.status}`);
   return res.json();
 }
+
 let busy = false;
 async function run(lines, unit = current) {
   if (busy) return;
-  busy = true; document.body.style.cursor = "progress";
+  busy = true;
   try {
     absorb(unit, await api("/api/run", { unit, lines, since: units[unit].seq }));
     $("conn").textContent = "";
   } catch (e) {
-    $("conn").textContent = "Lost contact with adc_gui.py — is it still running?";
-  } finally { busy = false; document.body.style.cursor = ""; }
+    $("conn").textContent = "Disconnected";
+  } finally {
+    busy = false;
+  }
 }
+
 function absorb(unit, state) {
   const u = units[unit];
   if (state.feed.length) {
-    u.feed.push(...state.feed); if (u.feed.length > 800) u.feed.splice(0, u.feed.length - 800);
+    u.feed.push(...state.feed);
+    if (u.feed.length > 800) u.feed.splice(0, u.feed.length - 800);
     if (unit === current) appendFeed(state.feed);
   }
-  u.seq = state.feed_seq; u.state = state;
+  u.seq = state.feed_seq;
+  u.state = state;
   renderTabs();
   if (unit === current) render();
 }
+
 async function poll() {
   for (const unit of Object.keys(units)) {
-    try { absorb(unit, await api(`/api/state?unit=${encodeURIComponent(unit)}&since=${units[unit].seq}`)); $("conn").textContent = ""; }
-    catch (e) { $("conn").textContent = "Lost contact with adc_gui.py — is it still running?"; }
+    try {
+      absorb(unit, await api(`/api/state?unit=${encodeURIComponent(unit)}&since=${units[unit].seq}`));
+      $("conn").textContent = "";
+    } catch (e) {
+      $("conn").textContent = "Disconnected";
+    }
   }
   setTimeout(poll, 400);
 }
 
-// EVENTS --------------------------------------------------------------------
+// EVENTS ------------------------------------------------------------------
 document.addEventListener("input", (e) => {
   const k = e.target.dataset && e.target.dataset.k;
-  if (k && current) ui()[k] = e.target.value;
+  if (k && current) {
+    ui()[k] = e.target.value;
+    if (k === "qty") updateQtyButton();
+  }
 });
+
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-cmd],[data-act]");
   if (!t || t.disabled) return;
   e.preventDefault();
+  e.stopPropagation();
   if (t.dataset.confirm && !confirm(t.dataset.confirm)) return;
   if (t.dataset.act) return actions[t.dataset.act](t.dataset);
-  const lines = t.dataset.cmd.split(";;").map((l) => l.replace(/\{(\w+)\}/g, (_, k) => String(val(k)).trim()));
+  const lines = t.dataset.cmd.split(";;").map((l) => l.replace(/\{(\w+)\}/g, (_, k) => {
+    const v = ui()[k];
+    if (v !== undefined) return String(v).trim();
+    const el = document.querySelector(`[data-k="${CSS.escape(k)}"]`);
+    return el ? String(el.value).trim() : "";
+  }));
   run(lines);
 });
+
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || !e.target.dataset || !e.target.dataset.enter) return;
   e.preventDefault();
   document.querySelector(`[data-enter-target="${e.target.dataset.enter}"]`)?.click();
 });
+
 const actions = {
   login() {
-    const user = String(val("login_user")).trim(), secret = String(val("login_secret"));
-    if (!user || !secret) return flash("Enter a user ID and a secret.");
+    const user = String(val("login_user")).trim();
+    const secret = String(val("login_secret"));
+    if (!user || !secret) return flash("Enter both User ID and password.");
     ui().login_secret = "";
     run([`login ${user} ${secret}`]);
   },
-  pick(d) { ui().login_user = d.user; ui().login_secret = ""; lastHTML.screen = null; render(); setTimeout(() => document.querySelector('[data-k="login_secret"]')?.focus(), 0); },
-  demo(d) { ui().login_user = d.user; ui().login_secret = d.secret; lastHTML.screen = null; render(); },
+  pick(d) {
+    ui().login_user = d.user;
+    ui().login_secret = "";
+    hydrateInputs($("screen"), true);
+    document.querySelector('[data-k="login_secret"]')?.focus();
+  },
+  demo(d) {
+    ui().login_user = d.user;
+    ui().login_secret = d.secret;
+    hydrateInputs($("screen"), true);
+    document.querySelector('[data-enter-target="login"]')?.focus();
+  },
+  step(d) {
+    const key = d.key;
+    const cur = parseInt(val(key, "1"), 10) || 1;
+    const delta = parseInt(d.delta, 10) || 0;
+    const min = parseInt(d.min ?? "1", 10);
+    const max = d.max ? parseInt(d.max, 10) : Infinity;
+    ui()[key] = String(Math.max(min, Math.min(max, cur + delta)));
+    hydrateInputs($("screen"), true);
+  },
+  toggleSim() {
+    simCollapsed = !simCollapsed;
+    $("sim").classList.toggle("collapsed", simCollapsed);
+  },
   tab(d) { selectUnit(d.unit); },
 };
+
 function flash(text) { appendFeed([{ kind: "info", text, t: Date.now() / 1000 }]); }
 
 $("console").addEventListener("submit", (e) => {
   e.preventDefault();
   const line = $("cli").value.trim();
   if (!line) return;
-  history.push(line); histPos = history.length; $("cli").value = "";
+  history.push(line);
+  histPos = history.length;
+  $("cli").value = "";
   run([line]);
 });
 $("cli").addEventListener("keydown", (e) => {
   if (e.key === "ArrowUp" && histPos > 0) { $("cli").value = history[--histPos]; e.preventDefault(); }
   if (e.key === "ArrowDown") { histPos = Math.min(history.length, histPos + 1); $("cli").value = history[histPos] || ""; e.preventDefault(); }
 });
-$("showhw").addEventListener("change", () => $("feed").classList.toggle("nohw", !$("showhw").checked));
+$("showhw").addEventListener("click", () => {
+  showHW = !showHW;
+  $("feed").classList.toggle("nohw", !showHW);
+  $("showhw").classList.toggle("active", showHW);
+  $("showhw").setAttribute("aria-pressed", String(showHW));
+});
 $("clearfeed").addEventListener("click", () => { U().feed = []; $("feed").innerHTML = ""; });
+$("toggle-inspector").addEventListener("click", () => {
+  const closed = $("workspace").classList.toggle("inspector-closed");
+  $("toggle-inspector").classList.toggle("active", !closed);
+  $("toggle-inspector").setAttribute("aria-pressed", String(!closed));
+});
 
-// TABS AND STATUS -----------------------------------------------------------
+// TOPBAR ------------------------------------------------------------------
 function selectUnit(unit) {
   current = unit;
   for (const k of Object.keys(lastHTML)) delete lastHTML[k];
-  $("feed").innerHTML = ""; appendFeed(U().feed);
-  renderTabs(); render();
-}
-function renderTabs() {
-  $("tabs").innerHTML = Object.entries(units).map(([id, u]) => {
-    const s = u.state || {};
-    const mode = s.powered === false ? "OFF" : (s.mode || "…");
-    return `<button class="tab" role="tab" data-act="tab" data-unit="${esc(id)}" aria-selected="${id === current}">
-      <span class="led ${s.led ? "on" : ""}" title="fault LED"></span>${esc(id)} <small>${esc(mode)}</small></button>`;
-  }).join("");
-}
-function renderStatus(s) {
-  const parts = [`<span class="chip"><b>${esc(s.unit_id)}</b></span>`];
-  if (!s.powered) {
-    parts.push(`<span class="chip bad mode-big"><b>NO POWER</b></span>`);
-  } else {
-    parts.push(`<span class="chip mode-big ${MODE_CLASS[s.mode] || ""}">Mode <b>${esc(s.mode)}</b></span>`);
-    parts.push(`<span class="chip ${s.led ? "bad" : ""}"><span class="led-dot ${s.led ? "on" : ""}"></span>Fault LED ${s.led ? "<b>ON</b>" : "off"}</span>`);
-    const link = s.hms_online ? `<span class="chip ok">HMS link <b>online</b></span>`
-      : `<span class="chip bad">HMS link <b>LOST</b>${s.queued ? ` · ${s.queued} queued` : ""}</span>`;
-    parts.push(link);
-    if (s.link_cut) parts.push(`<span class="chip warn">link cut by simulator</span>`);
-    if (s.faults.length) parts.push(`<span class="chip bad">${s.faults.length} active fault${s.faults.length > 1 ? "s" : ""}</span>`);
-  }
-  if (s.skipped > 0.5) parts.push(`<span class="chip">clock +${mmss(s.skipped)} skipped</span>`);
-  parts.push(`<span class="spacer"></span>`);
-  if (s.session) {
-    const warn = s.session.idle_left <= 30;
-    parts.push(`<span class="chip accent">Logged in: <b class="mono">${esc(s.session.user_id)}</b> (${esc(s.session.role)})</span>`);
-    parts.push(`<span class="chip ${warn ? "warn" : ""}" title="The session ends after ${info.idle_timeout} s without input">idle timeout ${mmss(s.session.idle_left)}</span>`);
-    parts.push(btn("Log out", "logout", "sm"));
-  } else if (s.powered) {
-    parts.push(`<span class="chip">No one logged in</span>`);
-  }
-  setHTML($("status"), parts.join(""));
+  $("feed").innerHTML = "";
+  appendFeed(U().feed);
+  renderTabs();
+  render();
 }
 
-// THE CABINET SCREEN ----------------------------------------------------------
+function renderTabs() {
+  setHTML($("tabs"), Object.entries(units).map(([id, u]) => {
+    const s = u.state || {};
+    let dot = "";
+    if (s.powered === false) dot = `<span class="dot"></span>`;
+    else if (s.led || s.mode === "FAULT") dot = `<span class="dot fault pulse"></span>`;
+    else if (s.mode === "REFILL") dot = `<span class="dot refill"></span>`;
+    else if (s.mode === "REPAIR") dot = `<span class="dot repair"></span>`;
+    return `<button class="seg-btn" role="tab" data-act="tab" data-unit="${esc(id)}" aria-selected="${id === current}">
+      ${dot}<span>${esc(id)}</span>
+    </button>`;
+  }).join(""));
+}
+
+function renderStatus(s) {
+  const items = [];
+  if (!s.powered) {
+    items.push(`<span class="stat-item bad">Powered Off</span>`);
+  } else {
+    if (s.mode && s.mode !== "NORMAL") {
+      const m = MODE_META[s.mode] || { label: s.mode, cls: "" };
+      items.push(`<span class="stat-item ${m.cls}">${esc(m.label)}</span>`);
+    }
+    if (s.hms_online === false) {
+      items.push(`<span class="stat-item bad">HMS Offline${s.queued ? ` (${s.queued})` : ""}</span>`);
+    }
+    if (s.led && s.mode !== "FAULT") {
+      items.push(`<span class="stat-item bad">Fault LED</span>`);
+    }
+    if (s.faults.length) {
+      items.push(`<span class="stat-item bad tnum">${s.faults.length} ${s.faults.length === 1 ? "fault" : "faults"}</span>`);
+    }
+    if (s.link_cut) {
+      items.push(`<span class="stat-item warn">Link cut</span>`);
+    }
+  }
+  if (s.skipped > 0.5) {
+    items.push(`<span class="stat-item tnum">+${mmss(s.skipped)}</span>`);
+  }
+  setHTML($("status"), items.join(""));
+
+  let sessHTML = "";
+  if (s.powered && s.session) {
+    const warn = s.session.idle_left <= 30;
+    sessHTML = `
+      <span class="tnum" style="font-size:12.5px;color:${warn ? "var(--orange)" : "var(--label-2)"}">
+        <strong style="color:var(--label);font-weight:500">${esc(s.session.user_id)}</strong> · ${mmss(s.session.idle_left)}
+      </span>
+      ${btn("Sign Out", "logout", "sm")}
+    `;
+  }
+  setHTML($("session-bar"), sessHTML);
+}
+
+// CABINET SCREEN ----------------------------------------------------------
 function render() {
   const s = U().state;
   if (!s) return;
   renderStatus(s);
   setHTML($("screen"), screenHTML(s));
+  $("sim").classList.toggle("collapsed", simCollapsed);
   setHTML($("sim"), simHTML(s));
 }
 
-function causeBox(causes, prefix = "Dispensing unavailable") {
+function causeNotice(causes, title = "Unavailable") {
   if (!causes.length) return "";
-  const main = causes[0];
-  return `<div class="callout bad"><b>${prefix}:</b> ${esc(causes.map((c) => CAUSES[c]).join("; "))}. ${esc(ACTIONS[main])}</div>`;
+  const reason = causes.map((c) => CAUSES[c] || c).join(" · ");
+  const next = ACTIONS[causes[0]] || "";
+  return `<div class="notice bad"><strong>${esc(title)}</strong><span>${esc(reason)}. ${esc(next)}</span></div>`;
+}
+
+function stateText(p) {
+  return `<span class="state-txt ${p}">${cap(p)}</span>`;
 }
 
 function screenHTML(s) {
   if (!s.powered) {
-    return `<div class="card-head"><h2>Cabinet screen</h2></div>
-      <div class="callout warn"><b>The ADC has no power.</b> Every bolt is locked. Turn the power back on in the simulator below.</div>`;
+    return `<div class="power-off">
+      <h1>Cabinet Powered Off</h1>
+      <p>All drawers remain locked while unpowered.</p>
+      ${btn("Power On", "sim power on", "primary lg")}
+    </div>`;
   }
   if (!s.session) return loginHTML(s);
-  const role = s.session.role;
-  if (role === "nurse") return nurseHTML(s);
-  if (role === "pharmacist") return refillHTML(s);
+  if (s.session.role === "nurse") return nurseHTML(s);
+  if (s.session.role === "pharmacist") return refillHTML(s);
   return repairHTML(s);
 }
 
@@ -392,216 +1117,376 @@ function loginHTML(s) {
   const lockouts = Object.entries(s.lockouts || {});
   const accounts = info.users.map((u) => {
     const locked = s.lockouts[u.user_id];
-    return `<button class="account" data-act="pick" data-user="${esc(u.user_id)}">
-      <span><span class="who">${esc(u.user_id)}</span><br><span class="small muted">${esc(u.role ? cap(u.role) : "no role")}${locked ? ` · <b class="mismatch">locked ${mmss(locked)}</b>` : ""}</span></span>
-      <span class="small muted" data-act="demo" data-user="${esc(u.user_id)}" data-secret="${esc(u.demo_secret)}" title="Fill in the demo secret (${esc(u.demo_secret)})">use demo secret</span>
-    </button>`;
-  }).join("");
-  return `<div class="card-head"><h2>Cabinet screen</h2><span class="muted small">Log in to dispense, refill or repair</span></div>
-    ${s.mode === "FAULT" ? causeBox(s.causes, "The ADC is in FAULT mode") : ""}
-    <div class="login">
+    const rLabel = roleLabel(u.role, u.user_id);
+    return `<div class="account-row" data-act="pick" data-user="${esc(u.user_id)}" role="button" tabindex="0">
       <div>
-        <div class="row" style="flex-direction:column;align-items:stretch;gap:0.6rem">
-          <label class="field">User ID ${input("login_user", 'type="text" list="userlist" autocomplete="off" spellcheck="false" data-enter="login"')}</label>
-          <datalist id="userlist">${info.users.map((u) => `<option value="${esc(u.user_id)}">`).join("")}</datalist>
-          <label class="field">Secret ${input("login_secret", 'type="password" autocomplete="off" data-enter="login"')}</label>
-          <div class="row"><button class="btn primary" data-act="login" data-enter-target="login">Log in</button></div>
-        </div>
-        <p class="small muted">The role comes from the ID: <span class="mono">nurse_</span>/<span class="mono">doctor_</span> dispense, <span class="mono">pharm_</span> refills, <span class="mono">tech_</span> repairs.
-        3 wrong secrets lock an ID for 5 minutes. Login needs the HMS to be running${s.faults.length ? ", and nurses and pharmacists are refused while a fault is active" : ""}.</p>
-        ${lockouts.length ? `<div class="callout warn small">${lockouts.map(([u, t]) => `<b class="mono">${esc(u)}</b> is locked for ${mmss(t)} more (skip time in the simulator to get past it).`).join("<br>")}</div>` : ""}
+        <span class="account-id mono">${esc(u.user_id)}</span>
+        <span class="account-role">${esc(rLabel)}${locked ? ` · <span style="color:var(--red)">Locked ${mmss(locked)}</span>` : ""}</span>
       </div>
-      <div><h3 style="margin-top:0">Accounts in config.py</h3><div class="accounts">${accounts}</div></div>
+      <button class="btn xs" data-act="demo" data-user="${esc(u.user_id)}" data-secret="${esc(u.demo_secret)}">Autofill</button>
+    </div>`;
+  }).join("");
+
+  return `
+    <div class="view-head">
+      <h1 class="view-title">Sign In</h1>
+    </div>
+    ${s.mode === "FAULT" ? causeNotice(s.causes, "Fault Mode") : ""}
+    ${lockouts.length ? `<div class="notice warn"><strong>Locked</strong><span>${lockouts.map(([u, t]) => `${esc(u)} (${mmss(t)})`).join(", ")}</span></div>` : ""}
+    <div class="login-split">
+      <div class="login-form">
+        <div class="field">
+          <label for="f-user">User ID</label>
+          ${input("login_user", 'id="f-user" type="text" list="userlist" placeholder="nurse_001" autocomplete="off" spellcheck="false" data-enter="login"')}
+          <datalist id="userlist">${info.users.map((u) => `<option value="${esc(u.user_id)}">`).join("")}</datalist>
+        </div>
+        <div class="field">
+          <label for="f-pass">Password</label>
+          ${input("login_secret", 'id="f-pass" type="password" placeholder="••••••••" autocomplete="off" data-enter="login"')}
+        </div>
+        <div style="margin-top:4px">
+          <button class="btn primary lg" style="width:100%" data-act="login" data-enter-target="login">Sign In</button>
+        </div>
+      </div>
+      <div>
+        <div class="subhead" style="margin-top:0">Accounts</div>
+        <div class="account-list">${accounts}</div>
+      </div>
     </div>`;
 }
 
 function invRow(s, d) { return s.drawers.find((x) => x.drawer === d); }
 
 function nurseHTML(s) {
-  const d = s.dispense, phase = d.phase;
-  const order = ["choose", "qty", "unlocking", "extending", "open", "relocking"];
-  const now = phase === "idle" ? (d.drug ? "qty" : "choose") : phase;
-  const names = { choose: "Choose drug", qty: "Quantity & HMS approval", unlocking: "Unlocking", extending: "Drawer opening", open: "Remove items & close", relocking: "Relocking" };
-  const steps = order.map((p, i) => `<div class="step ${i < order.indexOf(now) ? "done" : p === now ? "now" : ""}">${names[p]}</div>`).join("");
+  const d = s.dispense;
+  const phase = d.phase;
+  const order = ["choose", "qty", "unlocking", "open", "relocking"];
+  const labels = { choose: "Drug", qty: "Quantity", unlocking: "Unlock", open: "Collect", relocking: "Lock" };
+  let nowKey = phase;
+  if (phase === "idle") nowKey = d.drug ? "qty" : "choose";
+  else if (phase === "extending") nowKey = "unlocking";
+  const nowIdx = order.indexOf(nowKey);
+
+  const steps = order.map((k, i) =>
+    `<div class="step ${i < nowIdx ? "done" : i === nowIdx ? "now" : ""}">
+      <div class="step-bar"></div>
+      <div class="step-txt">${labels[k]}</div>
+    </div>`
+  ).join("");
+
   const unavailable = s.mode !== "NORMAL" && phase === "idle";
   const drugs = s.drawers.map((r) => {
     const sel = d.drug === r.drug;
-    return `<button class="drug ${sel ? "selected" : ""}" data-cmd="drug ${esc(r.drug)}" ${phase !== "idle" || unavailable ? "disabled" : ""}>
-      <span class="name">${esc(r.drug)}</span>
-      <span class="qty">Drawer ${r.drawer} · ${r.recorded} recorded</span>
-      ${r.low ? '<span><span class="tag low">CRITICALLY LOW</span></span>' : ""}</button>`;
+    return `<button class="drug-cell ${sel ? "selected" : ""}" data-cmd="drug ${esc(r.drug)}" ${phase !== "idle" || unavailable ? "disabled" : ""}>
+      <div class="row-between">
+        <span class="drug-name">${esc(r.drug)}</span>
+        <span class="subtle" style="font-size:12px">Drawer ${r.drawer}</span>
+      </div>
+      <div class="row-between" style="align-items:baseline">
+        <div><span class="drug-num tnum">${r.recorded}</span> <span class="muted" style="font-size:12px">in stock</span></div>
+        ${r.low ? '<span class="state-txt bad">Low</span>' : ""}
+      </div>
+    </button>`;
   }).join("");
+
   let body = "";
   if (phase === "idle") {
-    const max = d.drug ? (s.drawers.find((r) => r.drug === d.drug)?.recorded ?? "") : "";
-    body = `<h3>Quantity</h3>
-      <div class="row">
-        ${input("qty", `type="number" min="1" ${max !== "" ? `max="${max}"` : ""} data-enter="qty" ${!d.drug || unavailable ? "disabled" : ""}`, "1")}
-        <button class="btn primary" data-cmd="qty {qty}" data-enter-target="qty" ${!d.drug || unavailable ? "disabled" : ""}>Request dispense${d.drug ? ` of ${esc(d.drug)}` : ""}</button>
-        <span class="small muted">${d.drug ? "The HMS must approve before the drawer unlocks." : "Choose a drug first."}</span>
-      </div>`;
-  } else {
+    const selectedDrawer = d.drug ? s.drawers.find((r) => r.drug === d.drug) : null;
+    const max = selectedDrawer ? selectedDrawer.recorded : "";
+    const disabled = !d.drug || unavailable;
+    body = `<div class="action-row">
+      <div class="row" style="gap:12px">
+        <span class="muted" style="font-size:13px;font-weight:500">Quantity</span>
+        <div class="stepper">
+          <button type="button" data-act="step" data-key="qty" data-delta="-1" data-min="1" ${max !== "" ? `data-max="${max}"` : ""} ${disabled ? "disabled" : ""} aria-label="Decrease">−</button>
+          ${input("qty", `class="num-in" type="text" inputmode="numeric" autocomplete="off" data-enter="qty" ${disabled ? "disabled" : ""}`, "1")}
+          <button type="button" data-act="step" data-key="qty" data-delta="1" data-min="1" ${max !== "" ? `data-max="${max}"` : ""} ${disabled ? "disabled" : ""} aria-label="Increase">+</button>
+        </div>
+      </div>
+      <button class="btn primary lg" data-cmd="qty {qty}" data-enter-target="qty" ${disabled ? "disabled" : ""}>
+        ${d.drug ? `Dispense ${cap(d.drug)}` : "Select a Drug"}
+      </button>
+    </div>`;
+  } else if (phase === "open") {
     const r = invRow(s, d.drawer);
     const removed = d.baseline - r.physical;
-    if (phase === "open") {
-      body = `<div class="callout info"><b>Drawer ${d.drawer} is open.</b> Remove exactly <b>${d.qty} × ${esc(d.drug)}</b>, then close the drawer. The sensor checks the count when it closes; a wrong count reopens the drawer.</div>
-        <div class="row" style="justify-content:space-between">
-          <div class="counts"><div><span>Taken out so far</span><b class="bigcount ${removed !== d.qty ? "mismatch" : ""}">${removed}</b></div><div><span>Requested</span><b class="bigcount">${d.qty}</b></div></div>
-          <div class="row">
-            ${simbtn(`Take out ${d.qty}`, `sim remove ${d.drawer} ${d.qty}`)}
-            ${simbtn("Take out 1", `sim remove ${d.drawer} 1`)}
-            ${simbtn("Put back 1", `sim add ${d.drawer} 1`)}
-            ${btn("Close drawer", `sim close ${d.drawer}`, "primary")}
-          </div>
-        </div>
-        <p class="small muted">The yellow buttons act in the simulator (your hands on the drawer); you can also use the drawer card below.</p>`;
-    } else {
-      const what = { unlocking: `Approved: ${d.qty} × ${d.drug}. Unlocking drawer ${d.drawer}…`, extending: `Drawer ${d.drawer} is opening…`, relocking: `Count correct. Locking drawer ${d.drawer}…` }[phase];
-      body = `<div class="callout ${phase === "relocking" ? "ok" : "info"}">${esc(what)}</div>`;
-    }
+    const match = removed === d.qty;
+    body = `<div class="collect-bar">
+      <div class="row" style="gap:14px">
+        <span class="stat-item ok"><span class="dot ok"></span>Drawer ${d.drawer} open</span>
+        <strong class="cap">${esc(d.drug)}</strong>
+        <span class="tnum"><span class="collect-count ${match ? "match" : "mismatch"}">${removed}</span> <span class="muted">/ ${d.qty} removed</span></span>
+      </div>
+      <div class="row" style="gap:6px">
+        ${btn(`Remove ${d.qty}`, `sim remove ${d.drawer} ${d.qty}`, "sm")}
+        ${btn("−1", `sim remove ${d.drawer} 1`, "sm")}
+        ${btn("+1 back", `sim add ${d.drawer} 1`, "sm")}
+        ${btn("Close Drawer", `sim close ${d.drawer}`, "primary lg")}
+      </div>
+    </div>`;
+  } else {
+    const label = {
+      unlocking: `Unlocking Drawer ${d.drawer}…`,
+      extending: `Opening Drawer ${d.drawer}…`,
+      relocking: `Locking Drawer ${d.drawer}…`,
+    }[phase] || "Working…";
+    body = `<div class="busy-row"><span class="spinner"></span><span>${esc(label)}</span></div>`;
   }
-  return `<div class="card-head"><h2>Dispense medication</h2><span class="muted small">Nurse / doctor</span></div>
-    ${unavailable ? causeBox(s.causes.length ? s.causes : ["mode"]) : ""}
-    <div class="steps">${steps}</div>
-    <h3 style="margin-top:0">Drug</h3><div class="drugs">${drugs}</div>
+
+  return `
+    <div class="view-head">
+      <h1 class="view-title">Dispense<span class="view-sub">${esc(roleLabel(s.session.role, s.session.user_id))}</span></h1>
+    </div>
+    ${unavailable ? causeNotice(s.causes.length ? s.causes : ["mode"], "Dispensing Unavailable") : ""}
+    <div class="step-strip">${steps}</div>
+    <div class="drug-matrix">${drugs}</div>
     ${body}`;
 }
-
-function posTag(p) { return `<span class="tag ${p}">${p.toUpperCase()}</span>`; }
 
 function refillHTML(s) {
   const r = s.refill;
   if (s.mode !== "REFILL") {
-    return `<div class="card-head"><h2>Refill</h2></div><div class="callout warn">Refilling cannot be used while the ADC is in ${esc(s.mode)} mode.</div>`;
+    return `<div class="view-head"><h1 class="view-title">Refill</h1></div>
+      <div class="notice warn"><strong>Refill Unavailable</strong><span>Cabinet is in ${esc(s.mode)} mode.</span></div>`;
   }
+  const low = s.drawers.filter((x) => x.low);
   const rows = s.drawers.map((x) => {
     const active = r.phase !== "none" && r.drawer === x.drawer;
     let act;
     if (!active) {
       act = btn("Unlock", `refill unlock ${x.drawer}`, "sm", r.phase !== "none" || r.finishing ? "disabled" : "");
     } else if (r.phase === "unlocking") {
-      act = `<span class="muted small">Unlocking…</span>`;
+      act = `<span class="muted">Unlocking…</span>`;
     } else if (r.phase === "unlocked") {
-      act = btn("Open drawer", `refill extend ${x.drawer}`, "sm primary");
+      act = btn("Open", `refill extend ${x.drawer}`, "sm primary");
     } else if (r.phase === "extending") {
-      act = `<span class="muted small">Opening…</span>`;
+      act = `<span class="muted">Opening…</span>`;
     } else if (r.phase === "open") {
-      act = `<div class="row">${input("add_" + x.drawer, 'type="number" min="1" title="items to add"', "10")}
-        ${simbtn("Add items", `sim add ${x.drawer} {add_${x.drawer}}`)}
-        ${btn("Close drawer", `sim close ${x.drawer}`, "sm primary")}</div>`;
+      act = `<div class="row" style="justify-content:flex-end;gap:6px">
+        ${input("add_" + x.drawer, 'class="xs num-in" type="text" inputmode="numeric" autocomplete="off"', "10")}
+        ${btn("Add", `sim add ${x.drawer} {add_${x.drawer}}`, "sm")}
+        ${btn("Close", `sim close ${x.drawer}`, "sm primary")}
+      </div>`;
     } else {
-      act = `<span class="muted small">Locking…</span>`;
+      act = `<span class="muted">Locking…</span>`;
     }
-    return `<tr class="${active ? "active" : ""}"><td>${x.drawer}</td><td style="text-transform:capitalize"><b>${esc(x.drug)}</b></td>
-      <td>${x.recorded}${active && r.phase === "open" ? ` <span class="small muted">(${x.physical} inside now)</span>` : ""}</td><td>${info.low_threshold}</td>
-      <td>${x.low ? '<span class="tag low">CRITICALLY LOW</span>' : '<span class="small muted">ok</span>'}</td><td>${posTag(x.position)}</td><td>${act}</td></tr>`;
+    return `<tr class="${active ? "row-active" : ""}">
+      <td class="tnum subtle">D${x.drawer}</td>
+      <td><strong class="cap">${esc(x.drug)}</strong>${x.low ? ' <span class="state-txt bad" style="margin-left:6px">Low</span>' : ""}</td>
+      <td class="tnum"><strong>${x.recorded}</strong>${active && r.phase === "open" ? ` <span class="muted">→ ${x.physical}</span>` : ""}</td>
+      <td>${stateText(x.position)}</td>
+      <td class="right">${act}</td>
+    </tr>`;
   }).join("");
-  const low = s.drawers.filter((x) => x.low);
-  return `<div class="card-head"><h2>Refill</h2><span class="muted small">Pharmacist</span></div>
-    ${low.length ? `<div class="callout warn">Needs a refill: <b>${low.map((x) => esc(x.drug)).join(", ")}</b>. Critically low means fewer than ${info.low_threshold}.</div>`
-      : `<div class="callout ok">No drug is critically low. Any drawer can still be refilled.</div>`}
-    <table><thead><tr><th>Drawer</th><th>Drug</th><th>Recorded</th><th>Threshold</th><th>Status</th><th>Drawer</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="small muted">One drawer at a time: unlock it, open it, add stock, close it. When it closes, the sensor count becomes the new record and is sent to the HMS. The low flags clear when you finish.</p>
-    <div class="row">${btn(r.finishing ? "Finishing…" : "Finish refill", "refill finish", "primary", r.finishing ? "disabled" : "")} ${btn("Show all drawers in messages", "refill list", "sm")}</div>`;
+
+  return `
+    <div class="view-head">
+      <h1 class="view-title">Refill<span class="view-sub">Pharmacist</span></h1>
+      ${btn(r.finishing ? "Finishing…" : "Finish Refill", "refill finish", "primary", r.finishing ? "disabled" : "")}
+    </div>
+    ${low.length ? `<div class="notice warn"><strong>Low Stock</strong><span class="cap">${low.map((x) => esc(x.drug)).join(", ")} (below ${info.low_threshold})</span></div>` : ""}
+    <table>
+      <thead><tr><th>Drawer</th><th>Medication</th><th>Stock</th><th>State</th><th class="right">Action</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
 }
 
 function repairHTML(s) {
   if (s.mode !== "REPAIR") {
-    return `<div class="card-head"><h2>Repair</h2></div><div class="callout warn">The repair menu cannot be used while the ADC is in ${esc(s.mode)} mode.</div>`;
+    return `<div class="view-head"><h1 class="view-title">Repair</h1></div>
+      <div class="notice warn"><strong>Repair Unavailable</strong><span>Cabinet is in ${esc(s.mode)} mode.</span></div>`;
   }
-  const faults = s.faults.length ? `<table><thead><tr><th>#</th><th>Kind</th><th>Component</th><th>Raised</th><th></th></tr></thead><tbody>${
-    s.faults.map((f) => `<tr><td>${f.fault_id}</td><td><b>${esc(f.kind)}</b></td><td class="mono">${esc(f.component)}</td>
-      <td class="small muted">${new Date(f.raised_at * 1000).toLocaleTimeString()}</td><td>${btn("Clear", `repair clear ${f.fault_id}`, "sm ok")}</td></tr>`).join("")
-  }</tbody></table><p class="small muted">Clearing a fault only removes it from the list. Fix the part in the simulator first, or the self-check will raise it again.</p>`
-    : `<div class="callout ok">No active faults.</div>`;
-  const drawers = s.drawers.map((x) => `<tr><td>${x.drawer}</td><td style="text-transform:capitalize">${esc(x.drug)}</td><td>${posTag(x.position)}
-      ${x.injected.map((p) => `<span class="tag broken">${esc(p)} broken</span>`).join(" ")}</td>
-      <td>${x.recorded}${x.recorded !== x.physical ? ` <span class="small mismatch">(${x.physical} inside)</span>` : ""}</td>
-      <td><div class="row">${btn("Unlock", `repair unlock ${x.drawer}`, "sm")}${btn("Extend", `repair extend ${x.drawer}`, "sm", x.position === "locked" ? 'title="Unlock first"' : "")}${btn("Lock", `repair lock ${x.drawer}`, "sm")}
-      ${x.position === "open" ? simbtn("Close", `sim close ${x.drawer}`) : ""}</div></td>
-      <td><div class="row">${input("cal_" + x.drawer, `type="number" min="0" placeholder="${x.physical}" title="reference count (what is really inside: ${x.physical})"`)}${btn("Calibrate", `repair calibrate ${x.drawer} {cal_${x.drawer}}`, "sm")}</div></td></tr>`).join("");
+
+  const faults = s.faults.length
+    ? `<table>
+        <thead><tr><th>#</th><th>Fault</th><th>Component</th><th>Time</th><th class="right">Action</th></tr></thead>
+        <tbody>${s.faults.map((f) => `<tr>
+          <td class="tnum subtle">${f.fault_id}</td>
+          <td><strong>${esc(f.kind)}</strong></td>
+          <td class="mono">${esc(f.component)}</td>
+          <td class="tnum muted">${new Date(f.raised_at * 1000).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td>
+          <td class="right">${btn("Clear", `repair clear ${f.fault_id}`, "xs ok")}</td>
+        </tr>`).join("")}</tbody>
+      </table>`
+    : `<div class="stat-item ok" style="font-size:13px"><span class="dot ok"></span>No active faults</div>`;
+
+  const drawers = s.drawers.map((x) => {
+    const mismatch = x.recorded !== x.physical;
+    return `<tr>
+      <td class="tnum subtle">D${x.drawer}</td>
+      <td>
+        <strong class="cap">${esc(x.drug)}</strong>
+        ${x.injected.length ? `<span class="state-txt bad" style="margin-left:6px">${esc(x.injected.join(", "))}</span>` : ""}
+      </td>
+      <td>${stateText(x.position)}</td>
+      <td class="tnum"><strong>${x.recorded}</strong>${mismatch ? ` <span style="color:var(--red)">(${x.physical})</span>` : ""}</td>
+      <td>
+        <div class="row" style="gap:4px">
+          ${btn("Unlock", `repair unlock ${x.drawer}`, "xs")}
+          ${btn("Extend", `repair extend ${x.drawer}`, "xs")}
+          ${btn("Lock", `repair lock ${x.drawer}`, "xs")}
+          ${x.position === "open" ? btn("Close", `sim close ${x.drawer}`, "xs") : ""}
+        </div>
+      </td>
+      <td class="right">
+        <div class="row" style="justify-content:flex-end;gap:4px">
+          ${input("cal_" + x.drawer, `class="xs num-in" type="text" inputmode="numeric" autocomplete="off" placeholder="${x.physical}"`)}
+          ${btn("Calibrate", `repair calibrate ${x.drawer} {cal_${x.drawer}}`, "xs")}
+        </div>
+      </td>
+    </tr>`;
+  }).join("");
+
   const lv = s.log_view;
-  let log = `<div class="row">${btn("Load event log", "repair log 1", "sm")}</div>`;
+  let logBody = btn("Load Event Log", "repair log 1", "sm");
   if (lv) {
     const pages = Math.max(1, Math.ceil(lv.total / 20));
-    log = `<div class="row" style="margin-bottom:0.4rem">${btn("‹ Newer", `repair log ${lv.page - 1}`, "sm", lv.page <= 1 ? "disabled" : "")}
-      <span class="small muted">Page ${lv.page} of ${pages} · ${lv.total} events, newest first</span>
-      ${btn("Older ›", `repair log ${lv.page + 1}`, "sm", lv.page >= pages ? "disabled" : "")} ${btn("Refresh", `repair log ${lv.page}`, "sm")}</div>
-      <div style="max-height:22rem;overflow:auto"><table><thead><tr><th>#</th><th>Time</th><th>Event</th><th>User</th><th>Component</th><th>Details</th></tr></thead><tbody>${
-        lv.entries.map((e) => `<tr><td class="small">${e.seq}</td><td class="small">${new Date(e.ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td><td><b>${esc(e.kind)}</b></td>
-        <td class="mono small">${esc(e.user_id || "–")}</td><td class="mono small">${esc(e.component || "–")}</td>
-        <td class="small">${esc(Object.entries(e.details).map(([k, v]) => `${k}=${v}`).join(", "))}</td></tr>`).join("")
-      }</tbody></table></div><p class="small muted">Viewing the log is itself logged (view_log).</p>`;
+    logBody = `
+      <div class="row-between" style="margin-bottom:6px">
+        <span class="muted tnum" style="font-size:12px">Page ${lv.page} of ${pages} · ${lv.total} events</span>
+        <div class="row" style="gap:4px">
+          ${btn("‹", `repair log ${lv.page - 1}`, "xs", lv.page <= 1 ? "disabled" : "")}
+          ${btn("›", `repair log ${lv.page + 1}`, "xs", lv.page >= pages ? "disabled" : "")}
+          ${btn("Refresh", `repair log ${lv.page}`, "xs")}
+        </div>
+      </div>
+      <div class="log-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Time</th><th>Event</th><th>User</th><th>Component</th><th>Details</th></tr></thead>
+          <tbody>${lv.entries.map((e) => `<tr>
+            <td class="tnum subtle">${e.seq}</td>
+            <td class="tnum muted">${new Date(e.ts * 1000).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td>
+            <td><strong>${esc(e.kind)}</strong></td>
+            <td class="mono muted">${esc(e.user_id || "—")}</td>
+            <td class="mono muted">${esc(e.component || "—")}</td>
+            <td class="muted">${esc(Object.entries(e.details).map(([k, v]) => `${k}=${v}`).join(", "))}</td>
+          </tr>`).join("")}</tbody>
+        </table>
+      </div>`;
   }
-  return `<div class="card-head"><h2>Repair menu</h2><span class="muted small">Repair technician · every action is logged with your ID</span></div>
-    <h3 style="margin-top:0">Active faults</h3>${faults}
-    <h3>Drawers</h3>
-    <table><thead><tr><th>#</th><th>Drug</th><th>State</th><th>Recorded</th><th>Drive</th><th>Calibrate sensor to</th></tr></thead><tbody>${drawers}</tbody></table>
-    <p class="small muted">Calibration sets the sensor to the reference count and makes it the record. Use the real count (shown as the placeholder).</p>
-    <h3>Event log</h3>${log}
-    <h3>Session</h3>
-    <div class="row">${btn(s.repair.finishing ? "Finishing…" : "Finish repair", "repair finish", "primary", s.repair.finishing ? "disabled" : "")}
-      ${btn("Reboot ADC", "repair reboot", "danger", 'data-confirm="Reboot the ADC software? Your session ends; faults and records are kept."')}
-      ${btn("List faults in messages", "repair faults", "sm")}</div>
-    <p class="small muted">Finish locks every drawer, sends the cabinet state to the HMS and ends the session.</p>`;
+
+  return `
+    <div class="view-head">
+      <h1 class="view-title">Repair<span class="view-sub">Technician</span></h1>
+      <div class="row" style="gap:6px">
+        ${btn("Reboot", "repair reboot", "danger sm", 'data-confirm="Reboot the ADC software?"')}
+        ${btn(s.repair.finishing ? "Finishing…" : "Finish Repair", "repair finish", "primary", s.repair.finishing ? "disabled" : "")}
+      </div>
+    </div>
+
+    <div class="subhead" style="margin-top:0">Faults</div>
+    ${faults}
+
+    <div class="subhead">Drawers</div>
+    <table>
+      <thead><tr><th>#</th><th>Medication</th><th>State</th><th>Stock</th><th>Drive</th><th class="right">Calibrate</th></tr></thead>
+      <tbody>${drawers}</tbody>
+    </table>
+
+    <div class="subhead">Event Log</div>
+    ${logBody}`;
 }
 
-// THE SIMULATOR -------------------------------------------------------------------
+// DOCKED HARDWARE SIMULATOR -----------------------------------------------
 function simHTML(s) {
-  const global = `<div class="simglobal">
-    <div class="simbox"><span class="lbl">HMS connection</span><div class="row">
-      ${s.link_cut ? simbtn("Restore link", "sim hms up") : simbtn("Cut link", "sim hms down")}
-      <span class="small muted">${s.link_cut ? "cut" : "connected"}</span></div></div>
-    <div class="simbox"><span class="lbl">Power & software</span><div class="row">
-      ${s.powered ? simbtn("Power off", "sim power off", 'data-confirm="Cut power to this ADC?"') : simbtn("Power on", "sim power on")}
-      ${simbtn("Restart software", "sim restart", s.powered ? "" : "disabled")}</div></div>
-    <div class="simbox"><span class="lbl">Skip time</span><div class="row">
-      ${simbtn("+10 s", "sim wait 10")}${simbtn("+2 min", "sim wait 120", 'title="past the idle timeout"')}${simbtn("+5 min", "sim wait 300", 'title="past the login lockout"')}
-      ${input("wait", 'type="number" min="0" title="seconds"', "30")}${simbtn("Skip", "sim wait {wait}")}</div></div>
-    <div class="simbox"><span class="lbl">Software fault</span><div class="row">
-      ${input("soft", 'type="text" style="width:9rem" title="component that reports an invalid state"', "adc.dispensing")}
-      ${simbtn("Report", "sim softfault {soft}", s.powered ? "" : "disabled")}</div></div>
+  const controls = `<div class="sim-controls">
+    <div class="sim-group">
+      <span class="sim-lbl">HMS</span>
+      ${s.link_cut ? btn("Restore", "sim hms up", "xs ok") : btn("Cut Link", "sim hms down", "xs danger")}
+    </div>
+    <div class="sim-group">
+      <span class="sim-lbl">Power</span>
+      ${s.powered ? btn("Off", "sim power off", "xs danger", 'data-confirm="Cut power to this ADC?"') : btn("On", "sim power on", "xs ok")}
+      ${btn("Restart", "sim restart", "xs", s.powered ? "" : "disabled")}
+    </div>
+    <div class="sim-group">
+      <span class="sim-lbl">Clock</span>
+      ${btn("+10s", "sim wait 10", "xs")}
+      ${btn("+2m", "sim wait 120", "xs")}
+      ${btn("+5m", "sim wait 300", "xs")}
+      ${input("wait", 'class="xs num-in" type="text" inputmode="numeric" autocomplete="off" style="width:44px"', "30")}
+      ${btn("Skip", "sim wait {wait}", "xs")}
+    </div>
+    <div class="sim-group">
+      <span class="sim-lbl">Fault</span>
+      ${input("soft", 'class="xs" type="text" style="width:112px"', "adc.dispensing")}
+      ${btn("Inject", "sim softfault {soft}", "xs danger", s.powered ? "" : "disabled")}
+    </div>
   </div>`;
-  const cards = s.drawers.map((x) => {
+
+  const drawers = s.drawers.map((x) => {
     const parts = info.injectable.map((p) => {
       const broken = x.injected.includes(p);
-      return `<button class="part ${broken ? "broken" : ""}" data-cmd="sim ${broken ? "fix" : "break"} ${p} ${x.drawer}" title="${broken ? "Replace the broken" : "Break the"} ${p}">${p}${broken ? " ✗" : ""}</button>`;
+      return `<button class="part-btn ${broken ? "broken" : ""}" data-cmd="sim ${broken ? "fix" : "break"} ${p} ${x.drawer}" title="${broken ? "Fix" : "Break"} ${p}">${p}${broken ? " ×" : ""}</button>`;
     }).join("");
-    const mism = x.recorded !== null && x.recorded !== x.physical;
-    return `<div class="drawer pos-${x.position}">
-      <div class="face"><div><div class="title">${x.drawer} · ${esc(x.drug)}</div><div class="row" style="gap:0.3rem;margin-top:0.2rem">${posTag(x.position)}${x.low ? '<span class="tag low">LOW</span>' : ""}</div></div>
-        <div class="counts"><div><span>Inside</span><b class="bigcount">${x.physical}</b></div><div><span>Recorded</span><b class="bigcount ${mism ? "mismatch" : ""}">${x.recorded ?? "–"}</b></div></div></div>
-      <div class="body">
-        <div class="row">${x.position === "open" ? simbtn("Close drawer", `sim close ${x.drawer}`) : simbtn("Pull open by hand", `sim pull ${x.drawer}`)}</div>
-        <div class="row">${input("n_" + x.drawer, 'type="number" min="1" title="number of items"', "1")}
-          ${simbtn("Remove", `sim remove ${x.drawer} {n_${x.drawer}}`, x.position !== "open" ? 'disabled title="the drawer must be open"' : "")}
-          ${simbtn("Add", `sim add ${x.drawer} {n_${x.drawer}}`, x.position !== "open" ? 'disabled title="the drawer must be open"' : "")}</div>
-        <div class="row small"><span class="muted">Behind the ADC's back:</span>${simbtn("−1", `sim drift ${x.drawer} -1`)}${simbtn("+1", `sim drift ${x.drawer} 1`)}</div>
-        <div><div class="small muted" style="margin-bottom:0.25rem">Parts (click to break / replace)</div><div class="parts">${parts}</div></div>
-      </div></div>`;
+    const mismatch = x.recorded !== null && x.recorded !== x.physical;
+
+    return `<div class="sim-col">
+      <div class="row-between">
+        <div>
+          <span class="subtle" style="font-size:12px">D${x.drawer}</span>
+          <strong class="cap" style="margin-left:4px">${esc(x.drug)}</strong>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:nowrap">
+          <span class="tnum" style="font-size:12.5px"><strong>${x.physical}</strong><span class="subtle">/</span><span style="color:${mismatch ? "var(--red)" : "var(--label-2)"}">${x.recorded ?? "—"}</span></span>
+          ${stateText(x.position)}
+        </div>
+      </div>
+
+      <div class="row-between" style="gap:6px">
+        ${x.position === "open" ? btn("Close", `sim close ${x.drawer}`, "xs primary") : btn("Pull Open", `sim pull ${x.drawer}`, "xs")}
+        <div class="row" style="gap:3px;flex-wrap:nowrap">
+          ${input("n_" + x.drawer, 'class="xs num-in" type="text" inputmode="numeric" autocomplete="off" style="width:36px"', "1")}
+          ${btn("−", `sim remove ${x.drawer} {n_${x.drawer}}`, "xs", x.position !== "open" ? 'disabled title="Remove (open first)"' : 'title="Remove"')}
+          ${btn("+", `sim add ${x.drawer} {n_${x.drawer}}`, "xs", x.position !== "open" ? 'disabled title="Add (open first)"' : 'title="Add"')}
+        </div>
+      </div>
+
+      <div class="row-between" style="gap:6px">
+        <span class="subtle" style="font-size:11.5px">Sensor drift</span>
+        <div class="row" style="gap:3px;flex-wrap:nowrap">
+          ${btn("−1", `sim drift ${x.drawer} -1`, "xs")}
+          ${btn("+1", `sim drift ${x.drawer} 1`, "xs")}
+        </div>
+      </div>
+
+      <div class="parts-strip">${parts}</div>
+    </div>`;
   }).join("");
-  return `<div class="card-head"><h2>Simulator: the physical cabinet</h2><div class="row">${btn("sim status", "sim status", "sm")}</div></div>
-    <p class="small muted" style="margin-top:-0.4rem">What a person or the world does to the cabinet: hands on drawers, broken parts, the network, power, time. These are the <span class="mono">sim …</span> commands.</p>
-    ${global}<div class="drawers">${cards}</div>`;
+
+  return `
+    <div class="sim-top" style="margin-bottom:${simCollapsed ? "0" : "8px"}">
+      <button class="sim-toggle" data-act="toggleSim">
+        <span class="chevron">▾</span>
+        <span>Hardware Simulator</span>
+      </button>
+      ${btn("Status", "sim status", "flat xs")}
+    </div>
+    <div class="sim-body">
+      ${controls}
+      <div class="sim-drawers">${drawers}</div>
+    </div>`;
 }
 
-// FEED ------------------------------------------------------------------------
+// FEED --------------------------------------------------------------------
 function appendFeed(entries) {
   const feed = $("feed");
   const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60;
   for (const e of entries) {
     const div = document.createElement("div");
     div.className = `entry ${e.kind}`;
-    const time = `<span class="time">${new Date(e.t * 1000).toLocaleTimeString()}</span>`;
+    const ts = new Date(e.t * 1000).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
     if (e.kind === "log") {
       const first = e.text.split("\n")[0];
       div.innerHTML = `<details><summary>${esc(first)}</summary><pre>${esc(e.text.split("\n").slice(1).join("\n"))}</pre></details>`;
     } else if (e.kind === "alert") {
-      div.innerHTML = time + esc(e.text.replace(/^!! ALERT: /, "⚠ "));
+      div.innerHTML = `<div class="entry-meta"><span class="entry-tag" style="color:var(--red)">Alert</span><span class="entry-time">${ts}</span></div><div>${esc(e.text.replace(/^!! ALERT: /, ""))}</div>`;
     } else if (e.kind === "cmd") {
       div.textContent = e.text;
+    } else if (e.kind === "screen") {
+      div.innerHTML = `<div class="entry-meta">${e.tag ? `<span class="entry-tag">${esc(titleTag(e.tag))}</span>` : ""}<span class="entry-time">${ts}</span></div><div>${esc(e.text)}</div>`;
     } else {
-      div.innerHTML = (e.kind === "screen" ? time : "") + (e.tag ? `<span class="etag">${esc(e.tag)}</span>` : "") + esc(e.text);
+      div.innerHTML = (e.tag ? `<span class="entry-tag">${esc(titleTag(e.tag))}</span> ` : "") + esc(e.text);
     }
     feed.appendChild(div);
   }
@@ -609,8 +1494,118 @@ function appendFeed(entries) {
   if (atBottom) feed.scrollTop = feed.scrollHeight;
 }
 
-// START ---------------------------------------------------------------------
+// RESIZABLE SPLIT PANES ---------------------------------------------------
+const LAYOUT_KEY = "adc_layout_v1";
+const layoutState = (() => {
+  try { return JSON.parse(localStorage.getItem(LAYOUT_KEY) || "{}"); } catch (_) { return {}; }
+})();
+
+function saveLayout() {
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layoutState)); } catch (_) {}
+}
+
+function setInspectorWidth(px) {
+  const max = Math.max(280, window.innerWidth - 320);
+  const clamped = Math.round(Math.max(220, Math.min(max, px)));
+  $("workspace").style.setProperty("--inspector-w", `${clamped}px`);
+  layoutState.inspectorW = clamped;
+}
+
+function setSimHeight(px) {
+  const pane = $("main-pane");
+  const max = Math.max(160, pane.clientHeight - 140);
+  const clamped = Math.round(Math.max(120, Math.min(max, px)));
+  $("sim").style.setProperty("--sim-h", `${clamped}px`);
+  layoutState.simH = clamped;
+}
+
+function initResizers() {
+  if (layoutState.inspectorW) setInspectorWidth(layoutState.inspectorW);
+  if (layoutState.simH) setSimHeight(layoutState.simH);
+
+  const rv = $("resizer-v");
+  rv.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    rv.setPointerCapture(e.pointerId);
+    rv.classList.add("dragging");
+    document.body.classList.add("resizing-v");
+    const startX = e.clientX;
+    const startW = $("inspector").getBoundingClientRect().width;
+    const onMove = (ev) => setInspectorWidth(startW + (startX - ev.clientX));
+    const onUp = () => {
+      rv.classList.remove("dragging");
+      document.body.classList.remove("resizing-v");
+      rv.removeEventListener("pointermove", onMove);
+      rv.removeEventListener("pointerup", onUp);
+      rv.removeEventListener("pointercancel", onUp);
+      saveLayout();
+    };
+    rv.addEventListener("pointermove", onMove);
+    rv.addEventListener("pointerup", onUp);
+    rv.addEventListener("pointercancel", onUp);
+  });
+  rv.addEventListener("dblclick", () => {
+    $("workspace").style.removeProperty("--inspector-w");
+    delete layoutState.inspectorW;
+    saveLayout();
+  });
+  rv.addEventListener("keydown", (e) => {
+    const cur = $("inspector").getBoundingClientRect().width;
+    if (e.key === "ArrowLeft") { setInspectorWidth(cur + 32); saveLayout(); e.preventDefault(); }
+    else if (e.key === "ArrowRight") { setInspectorWidth(cur - 32); saveLayout(); e.preventDefault(); }
+    else if (e.key === "Enter") { $("workspace").style.removeProperty("--inspector-w"); delete layoutState.inspectorW; saveLayout(); }
+  });
+
+  const rh = $("resizer-h");
+  rh.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    if (simCollapsed) {
+      simCollapsed = false;
+      $("sim").classList.remove("collapsed");
+      lastHTML.sim = null;
+      render();
+    }
+    rh.setPointerCapture(e.pointerId);
+    rh.classList.add("dragging");
+    document.body.classList.add("resizing-h");
+    const startY = e.clientY;
+    const startH = $("sim").getBoundingClientRect().height;
+    const onMove = (ev) => setSimHeight(startH + (startY - ev.clientY));
+    const onUp = () => {
+      rh.classList.remove("dragging");
+      document.body.classList.remove("resizing-h");
+      rh.removeEventListener("pointermove", onMove);
+      rh.removeEventListener("pointerup", onUp);
+      rh.removeEventListener("pointercancel", onUp);
+      saveLayout();
+    };
+    rh.addEventListener("pointermove", onMove);
+    rh.addEventListener("pointerup", onUp);
+    rh.addEventListener("pointercancel", onUp);
+  });
+  rh.addEventListener("dblclick", () => {
+    $("sim").style.removeProperty("--sim-h");
+    delete layoutState.simH;
+    saveLayout();
+  });
+  rh.addEventListener("keydown", (e) => {
+    const cur = $("sim").getBoundingClientRect().height;
+    if (e.key === "ArrowUp") { setSimHeight(cur + 32); saveLayout(); e.preventDefault(); }
+    else if (e.key === "ArrowDown") { setSimHeight(cur - 32); saveLayout(); e.preventDefault(); }
+    else if (e.key === "Enter") { $("sim").style.removeProperty("--sim-h"); delete layoutState.simH; saveLayout(); }
+  });
+
+  window.addEventListener("resize", () => {
+    if (layoutState.inspectorW) setInspectorWidth(layoutState.inspectorW);
+    if (layoutState.simH) setSimHeight(layoutState.simH);
+  });
+}
+
+// INIT --------------------------------------------------------------------
 (async function start() {
+  initResizers();
   info = await api("/api/info");
   $("dash").href = info.dashboard;
   for (const id of info.units) units[id] = { state: null, feed: [], seq: 0, ui: {} };
